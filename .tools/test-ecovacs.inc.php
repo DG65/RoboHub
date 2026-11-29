@@ -291,6 +291,30 @@ $eg2->Aktualisieren();
 $life = array_values(array_filter(FakeEcovacs::$befehle, function ($b) { return $b['cmd'] === 'getLifeSpan'; }));
 check('GOAT: Messer und Linsenbürste, keine Saugstufe', count($life) === 1 && $life[0]['data'] === ['blade', 'lensBrush'] && variable(6400, 'Messer')['value'] === 50 && variable(6400, 'Saugstufe') === null);
 
+// 0.59.2 (Forum brdiver677 144636/198): GOAT O600 RTK in keiner Klassenliste → Zustand wurde nie geschrieben („Bereit“ = Startwert).
+$goatNeu = ['id' => 'D-O600', 'geraetKlasse' => 'o6rtk0', 'ressource' => 'r9', 'firma' => 'eco-ng', 'klasse' => 'maeher', 'modell' => 'ecovacs.mower.o6rtk0'];
+$eBuendel = json_decode($ek->ReadAttributeString('Buendel'), true);
+$saveV2 = FakeEcovacs::$antworten['getCleanInfo_V2'] ?? null;
+FakeEcovacs::$antworten['getCleanInfo_V2'] = $ok(['state' => 'clean', 'cleanState' => ['motionState' => 'working']]);
+FakeEcovacs::$befehle = [];
+$zn = (new FakeEcovacs())->zustand($eBuendel, $goatNeu);
+check('unbekannter GOAT: getCleanInfo_V2 wie alle GOAT in deebot_client → Zustand „arbeitet“', in_array('getCleanInfo_V2', array_column(FakeEcovacs::$befehle, 'cmd'), true)
+    && !in_array('getCleanInfo', array_column(FakeEcovacs::$befehle, 'cmd'), true) && ($zn['werte']['Zustand'] ?? null) === RoboHubModell::ZUSTAND_REINIGT, json_encode($zn['werte'] ?? null));
+FakeEcovacs::$antworten['getCleanInfo_V2'] = 500;
+FakeEcovacs::$antworten['getCleanInfo'] = $ok(['state' => 'idle']);
+FakeEcovacs::$antworten['getChargeState'] = $ok(['isCharging' => 0]);
+FakeEcovacs::$befehle = [];
+$zn = (new FakeEcovacs())->zustand($eBuendel, $goatNeu);
+check('V2 scheitert → einmal getCleanInfo versucht, Zustand daraus', array_slice(array_column(FakeEcovacs::$befehle, 'cmd'), -1) === ['getCleanInfo'] && ($zn['werte']['Zustand'] ?? null) === RoboHubModell::ZUSTAND_BEREIT, json_encode(array_column(FakeEcovacs::$befehle, 'cmd')));
+FakeEcovacs::$antworten['getCleanInfo'] = 500;
+$zn = (new FakeEcovacs())->zustand($eBuendel, $goatNeu);
+check('beide scheitern, lädt nicht → Zustand „unbekannt“ statt Startwert „Bereit“', ($zn['werte']['Zustand'] ?? null) === RoboHubModell::ZUSTAND_UNBEKANNT, json_encode($zn['werte'] ?? null));
+FakeEcovacs::$antworten['getChargeState'] = $ok(['isCharging' => 1]);
+$zn = (new FakeEcovacs())->zustand($eBuendel, $goatNeu);
+check('beide scheitern, lädt bei 100 % → Zustand „geladen“ (sonst „lädt“)', ($zn['werte']['Zustand'] ?? null) === RoboHubModell::ZUSTAND_GELADEN, json_encode($zn['werte'] ?? null));
+unset(FakeEcovacs::$antworten['getCleanInfo'], FakeEcovacs::$antworten['getChargeState']);
+if ($saveV2 === null) { unset(FakeEcovacs::$antworten['getCleanInfo_V2']); } else { FakeEcovacs::$antworten['getCleanInfo_V2'] = $saveV2; }
+
 FakeEcovacs::$offline = true;
 $t = $ed->Aktualisieren();
 check('offline: klare Meldung', strpos($t, 'offline') !== false, $t);

@@ -270,8 +270,9 @@ nicht offiziell dokumentiert und kann sich ändern.
   (WebSocket). Dazu Akkutemperatur, -spannung, Ladezyklen, WLAN-Signal, Strecke, Messerlaufzeit und
   Firmware. Noch ohne Zonen, Wochenplan ändern, Echtzeit-Meldungen und Messer-Rücksetzen; „Orten" gibt
   es bei diesen Mähern nicht.
-- **Ecovacs** (seit 0.15.0): Deebot-Sauger und GOAT-Mäher mit JSON-Protokoll, an keinem echten Gerät
-  geprüft (die signierte Anfrage an die Ecovacs-Anmeldung ist live bestätigt). Ältere Modelle mit
+- **Ecovacs** (seit 0.15.0): Deebot-Sauger und GOAT-Mäher mit JSON-Protokoll. Im Forum an einem GOAT O600 RTK
+  bestätigt (Akku, Verbrauchsteile, Gesamtwerte, Lautstärke; November 2026), den Zustand liest RoboHub dort seit
+  0.59.2. Ältere Modelle mit
   XML-Protokoll meldet RoboHub als „noch nicht unterstützt". Raumnamen nur bei Modellen mit
   unkomprimierter Raumliste; noch ohne Kartenbild, Echtzeit und Zeitpläne. WINBOT-Fensterputzroboter
   zeigt RoboHub seit 0.52.3 an, legt sie aber nicht an: Die App steuert sie nur per Bluetooth.

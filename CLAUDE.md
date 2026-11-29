@@ -379,6 +379,12 @@
 
 ## Ecovacs-Treiber (0.15.0)
 
+- **Live (Forum brdiver677 #198, 29.11.2026): GOAT O600 RTK** — Akku, Laden, Klingen 4 %, Reinigungsbürste 100 %,
+  Gesamtfläche/-dauer/-anzahl, Lautstärke kommen. „Zustand“ wurde nie geschrieben (Variable „Nie“ aktualisiert, „Bereit“
+  = Startwert 0): Klasse in keiner Liste → getCleanInfo (alt). Seit 0.59.2 `geraetV2()`: Mäher immer V2 (alle 25 GOAT-Klassen
+  in deebot_client 2261e4d), scheitert die Abfrage → einmal das Gegenstück, ohne Reinigungsinfo Zustand aus getChargeState
+  oder „unbekannt“. Klingen 4 % noch nicht gegen die App geprüft.
+
 - Quelle: DeebotUniverse/client.py (GPL-3.0!) nur als Protokollbeschreibung — kein Code übernehmen,
   nur Fakten (Endpunkte, Felder, App-Schlüssel, Klassenlisten). Scratchpad `ref/client.py`.
 - Dietmars Entscheidung 13.10.2026: md5(Passwort) im Bündel, weil kein Erneuerungsschlüssel existiert

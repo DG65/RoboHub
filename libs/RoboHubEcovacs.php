@@ -371,7 +371,7 @@ class RoboHubEcovacs implements RoboHubTreiber
     {
         $this->pruefeGeraet($geraet);
         $maeher = ($geraet['klasse'] ?? '') === RoboHubModell::KLASSE_MAEHER;
-        $v2 = self::nutztV2((string)$geraet['geraetKlasse']);
+        $v2 = self::geraetV2($geraet);
         $abfragen = [
             'battery' => ['getBattery', []],
             'charge'  => ['getChargeState', []],
@@ -403,6 +403,16 @@ class RoboHubEcovacs implements RoboHubTreiber
         }
         if (count($ok) === 0) {
             throw RoboHubFehler::offline(RoboHubText::t('The Ecovacs robot does not respond (offline?).'));
+        }
+        if (!isset($p['clean'])) {
+            // Klasse in keiner Liste: der andere Befehl des Paars (getCleanInfo ↔ getCleanInfo_V2) einmal versuchen.
+            try {
+                $p['clean'] = $this->befehlRoh($buendel, $geraet, $v2 ? 'getCleanInfo' : 'getCleanInfo_V2', []);
+            } catch (RoboHubFehler $e) {
+                if ($e->anmeldungNoetig || $e->warteSekunden > 0 || $e->getCode() === 4200) {
+                    throw $e;
+                }
+            }
         }
         if (isset($p['life2']) && is_array($p['life2'])) {
             $p['life'] = array_merge((array)($p['life'] ?? []), $p['life2']);
@@ -437,6 +447,10 @@ class RoboHubEcovacs implements RoboHubTreiber
             }
             $w['Zustand'] = $zustand;
             $w['ZustandRoh'] = $text;
+        } elseif ($laedt !== null) {
+            // Ohne Reinigungsinfo nur das, was sicher ist: lädt in der Station — sonst unbekannt statt des Startwerts „Bereit“.
+            $w['Zustand'] = $laedt ? (($akku !== null && $akku >= 100) ? RoboHubModell::ZUSTAND_GELADEN : RoboHubModell::ZUSTAND_LAEDT) : RoboHubModell::ZUSTAND_UNBEKANNT;
+            $w['ZustandRoh'] = $laedt ? RoboHubText::t('Charging') : RoboHubText::t('Unknown');
         }
         $w['Akku'] = $akku;
         $w['Laedt'] = $laedt;
@@ -566,7 +580,7 @@ class RoboHubEcovacs implements RoboHubTreiber
     public function befehl(array $buendel, array $geraet, string $befehl, array $parameter): string
     {
         $this->pruefeGeraet($geraet);
-        $v2 = self::nutztV2((string)$geraet['geraetKlasse']);
+        $v2 = self::geraetV2($geraet);
         $name = $v2 ? 'clean_V2' : 'clean';
         switch ($befehl) {
             case 'start':
@@ -695,6 +709,16 @@ class RoboHubEcovacs implements RoboHubTreiber
     public static function nutztV2(string $klasse): bool
     {
         return in_array($klasse, self::KLASSEN_V2, true);
+    }
+
+    /**
+     * clean_V2/getCleanInfo_V2 für dieses Gerät? Mähroboter (GOAT) immer — in deebot_client nutzen alle 25 GOAT-Klassen
+     * die V2-Befehle (Stand 2261e4d, 29.11.2026); neue GOAT-Modelle wie der O600 RTK stehen noch in keiner Liste
+     * (Forum brdiver677 144636/198: Zustand nie geschrieben, „Bereit“ war nur der Startwert).
+     */
+    public static function geraetV2(array $geraet): bool
+    {
+        return self::nutztV2((string)($geraet['geraetKlasse'] ?? '')) || ($geraet['klasse'] ?? '') === RoboHubModell::KLASSE_MAEHER;
     }
 
     private function pruefeGeraet(array $geraet): void

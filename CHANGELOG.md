@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.59.2 (29.11.2026)
+
+- **Ecovacs GOAT: Zustand auch bei unbekannter Geräteklasse** (Forum brdiver677 144636/198, GOAT O600 RTK). Akku,
+  Verbrauchsteile, Gesamtwerte und Lautstärke kamen, aber „Zustand“ wurde nie geschrieben — „Bereit“ war nur der Startwert.
+  Die Klasse steht in keiner Liste, also fragte RoboHub das alte `getCleanInfo`. Jetzt `geraetV2()`: Mähroboter immer
+  `getCleanInfo_V2`/`clean_V2` (alle 25 GOAT-Klassen in deebot_client 2261e4d, GPL-3.0 nur als Protokollwissen);
+  scheitert die Zustandsabfrage, einmal das Gegenstück; ganz ohne Reinigungsinfo Zustand aus `getChargeState` (lädt/
+  geladen) oder „unbekannt“ statt des Startwerts. 3/3 Gegenproben. Nie an einem echten GOAT im Betrieb gesehen.
+
 ## 0.59.1 (27.11.2026)
 
 - **Live-Karte: nach Arbeitsende eine Minute später noch einmal laden** (Forum alsk1 144636/194, Bildschirmfoto: Roboter auf

@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.59.2' => [
+            '• Ecovacs: GOAT mowers that RoboHub does not know by model yet (e.g. GOAT O600 RTK) now report their state — previously "Ready" was only the start value. Without state information RoboHub shows "unknown" instead.',
+        ],
         '0.59.1' => [
             '• Map: after work ends, RoboHub loads the map once more a minute later — the robot was sometimes shown next to its dock because the state changed before the robot updated its map.',
             '• Roborock: the real-time connection is now renewed after 2 h 30 min instead of 2 h 45 min — more margin, also with a long polling interval.',

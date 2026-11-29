@@ -271,8 +271,8 @@ not officially documented and may change.
   (WebSocket). In addition battery temperature, voltage, charge cycles, Wi-Fi signal, distance, blade run time and
   firmware. No zones, changing the weekly schedule, real-time messages or blade reset yet; "Locate" does
   not exist on these mowers.
-- **Ecovacs** (since 0.15.0): Deebot vacuums and GOAT mowers with JSON protocol, not tested on a real device
-  (the signed request to the Ecovacs sign-in is confirmed live). RoboHub reports older models with
+- **Ecovacs** (since 0.15.0): Deebot vacuums and GOAT mowers with JSON protocol. Confirmed in the forum on a GOAT
+  O600 RTK (battery, consumables, totals, volume; November 2026); RoboHub reads its state since 0.59.2. RoboHub reports older models with
   XML protocol as "not supported yet". Room names only on models with an
   uncompressed room list; no map image, real-time or schedules yet. Since 0.52.3 RoboHub shows WINBOT
   window-cleaning robots but does not create them: the app controls them only via Bluetooth.
