@@ -876,6 +876,13 @@ foreach (['raeume', 'station', 'programme', 'zeitplaene', 'uebersicht', 'teile',
         $fehltZeigt[] = $teil;
     }
 }
+// Umfrage zur Kachel (Dietmar 30.11.2026): Hinweis in Kachel (voll + kurz, je Gerät ausblendbar) und Formular, endet mit „bis“.
+$ku = kachelJson($geraet->GetVisualizationTile())['umfrage'] ?? null;
+$uFormular = json_encode(json_decode(konsole($geraet->GetConfigurationForm()), true), JSON_UNESCAPED_UNICODE);
+check('Umfrage: Kachel bekommt Adresse und Kennung, HTML zeigt sie voll und kurz, ausblendbar je Gerät; Formular mit Knopf',
+    is_array($ku) && strpos((string)$ku['url'], 'https://community.symcon.de/') === 0 && $ku['id'] !== ''
+    && strpos($kHtml, "umfrageHtml(false) + '<div class=\"layout'") !== false && strpos($kHtml, 'umfrageHtml(true)') !== false
+    && strpos($kHtml, "localStorage.setItem('robohub-umfrage-'") !== false && strpos($uFormular, 'Zur Umfrage') !== false, json_encode($ku));
 check('Kachel-HTML wertet jeden Abschnitt-Schalter aus und hat die Kurzansicht', $fehltZeigt === [] && strpos($kHtml, 'if (kurz()) {') !== false && strpos($kHtml, 'function kurzZeichnen') !== false, implode(', ', $fehltZeigt));
 FakeCloud::$karte = $klar;
 $geraet->RaeumeLaden();
@@ -949,7 +956,7 @@ check('Kachel-HTML: Befehlsknöpfe gesperrt, solange ein Befehl läuft (Rückmel
     && strpos($html, 'if (neu.rueck) { rueck = neu.rueck; befehlLaeuft = false; }') !== false && strpos($html, 'if (befehlLaeuft) { return; }') !== false);
 // Symcon-Symbole statt Emojis (Forum Thilo 26.10.2026): HTML-SDK-Doku „Icons" → /icons.js, Stil fa-light.
 // Liste gegen Symcons icons.js (Dietmars 9.0, 26.10.2026) abgeglichen — neue Namen dort erst nachsehen.
-$iconsGeprueft = ['arrow-turn-left', 'arrows-rotate', 'battery-bolt', 'battery-full', 'bell', 'bolt', 'bottle-droplet', 'broom', 'bucket', 'calendar-days',
+$iconsGeprueft = ['square-poll-vertical', 'arrow-turn-left', 'arrows-rotate', 'battery-bolt', 'battery-full', 'bell', 'bolt', 'bottle-droplet', 'broom', 'bucket', 'calendar-days',
     'charging-station', 'circle-check', 'circle-info', 'circle-pause', 'circle-question', 'circle-xmark', 'cloud-rain', 'droplet', 'envelope', 'faucet',
     'hourglass', 'house', 'key', 'location-dot', 'lock', 'map', 'moon', 'paper-plane', 'pause', 'play', 'plug', 'rotate-left', 'satellite-dish', 'seedling',
     'sun', 'trash-can', 'triangle-exclamation', 'vacuum-robot', 'volume-high', 'volume-xmark', 'wifi-slash'];

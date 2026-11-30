@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.59.3' => [
+            '• Survey: I am planning a larger change to the tile (tabs for overview, robot, station and map). Please take part in the short survey in the forum — the tile and this form link to it.',
+        ],
         '0.59.2' => [
             '• Ecovacs: GOAT mowers that RoboHub does not know by model yet (e.g. GOAT O600 RTK) now report their state — previously "Ready" was only the start value. Without state information RoboHub shows "unknown" instead.',
         ],
@@ -243,6 +246,9 @@ trait RoboHubFormular
 
     private static $ROBOHUB_REPO_URL    = 'https://github.com/DG65/RoboHub';
     private static $ROBOHUB_ISSUES_URL  = 'https://github.com/DG65/RoboHub/issues';
+    // Umfrage zur Kachel (Dietmars Entscheidung 30.11.2026): Hinweis in Kachel und Formular bis einschließlich „bis“.
+    // URL = Umfrage-Beitrag im RoboHub-Thema; nach Ablauf verschwindet der Hinweis von selbst (kein Update nötig).
+    private static $ROBOHUB_UMFRAGE = ['url' => 'https://community.symcon.de/t/144636/202', 'bis' => '2026-12-31', 'id' => 'kachel-2026-12'];
     private static $ROBOHUB_FORUM_URL   = 'https://community.symcon.de/t/beta-modul-robohub-dreame-saugroboter-und-mova-maehroboter-in-ip-symcon-mit-karte-live-weg-zeitplaenen-und-raumreinigung/144636';
     private static $ROBOHUB_LICENSE_URL = 'https://github.com/DG65/RoboHub/blob/main/LICENSE';
     private static $ROBOHUB_PAYPAL_URL  = 'https://paypal.me/DietmarGureth';
@@ -372,6 +378,31 @@ trait RoboHubFormular
         ];
     }
 
+    /** Laufende Umfrage (Adresse, Kennung) oder null, wenn keine läuft bzw. sie abgelaufen ist. */
+    protected static function robohubUmfrage(): ?array
+    {
+        $u = self::$ROBOHUB_UMFRAGE;
+        if ((string)($u['url'] ?? '') === '' || date('Y-m-d') > (string)$u['bis']) {
+            return null;
+        }
+        return ['url' => (string)$u['url'], 'id' => (string)$u['id']];
+    }
+
+    protected function formUmfrageHinweis(): ?array
+    {
+        $u = self::robohubUmfrage();
+        if ($u === null) {
+            return null;
+        }
+        return [
+            'type' => 'ExpansionPanel', 'expanded' => true, 'caption' => '📊  Survey: what should the tile look like?',
+            'items' => [
+                ['type' => 'Label', 'caption' => 'I am planning a larger change to the tile (tabs for overview, robot, station and map). Please take part in the short survey in the forum — every vote helps.'],
+                ['type' => 'Button', 'caption' => 'Go to the survey', 'onClick' => "echo '" . $u['url'] . "';", 'link' => true],
+            ],
+        ];
+    }
+
     protected function formForumHint(): ?array
     {
         if ($this->ReadAttributeBoolean('ForumHintGone')) {
@@ -442,7 +473,7 @@ trait RoboHubFormular
             $aufbau = [$this->robohubLayoutPanel($layout, array_combine(array_keys($layout), $mitte))];
         }
         $elements = array_values(array_filter(array_merge(
-            [$this->formPurposeIntro(), $this->formNewsBanner(), $this->formDocPanel()],
+            [$this->formPurposeIntro(), $this->formNewsBanner(), $this->formDocPanel(), $this->formUmfrageHinweis()],
             array_values($fachpanels),
             $aufbau,
             [$this->formForumHint(), $this->formLicenseHint()]

@@ -100,6 +100,15 @@
 - **MC_DeleteModule/CreateModule für RoboHub hat Symcon ~5 min komplett neu starten lassen**
   (Port 3777 zu); Attribute/Anmeldungen blieben dabei erhalten. Nicht leichtfertig wiederholen.
 
+## Umfrage zur Kachel (0.59.3)
+
+- `$ROBOHUB_UMFRAGE` im Formular-Trait (url, bis, id). `robohubUmfrage()` → Kachel (`umfrage`), Formular (`formUmfrageHinweis`,
+  nach dem Doku-Panel — die Kopf-Reihenfolge Zweck → Neu → Doku prüft der Prüfstand). Kachel: `umfrageHtml()`, Ausblenden je
+  Gerät. Nach Ablauf („bis“) verschwindet alles ohne Update; beim nächsten Release Konstante leeren oder neue Umfrage setzen.
+- Forum-Umfrage als Discourse-`[poll]`, mehrere in einem Beitrag nur mit eigenem `name=`; Format wie der Umfrage-Baukasten
+  (Titel als `# …`, Optionen `* …`, Leerzeile vor/nach jedem Block). Dietmar korrigiert falsches Format sonst von Hand.
+- Öffnet der Link aus der Kachel in der Symcon-App den Browser? Nicht geprüft — Kurzadresse steht als Rückfall daneben.
+
 ## Live-Karte: Nachladen nach Arbeitsende (0.59.1)
 
 - Forum alsk1 144636/194: Zustand wechselt (Push) bevor der Roboter seine Karte mit Stationsposition nachführt → Roboter stand

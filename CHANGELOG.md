@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.59.3 (30.11.2026)
+
+- **Hinweis auf die Umfrage zur Kachel** (Dietmars Entscheidung 30.11.2026: Reiter Übersicht/Roboter/Station/Karte, Anlass
+  Forum alsk1 144636/200). Streifen oben in der Kachel (volle und Kurzansicht), je Gerät ausblendbar (`localStorage`
+  `robohub-umfrage-<id>`), Link öffnet den Umfrage-Beitrag (`target=_blank`, Kurzadresse als Rückfall); Hinweis im Formular
+  aller drei Module nach „Dokumentation & Hilfe“. Endet von selbst am 31.12.2026 (`$ROBOHUB_UMFRAGE['bis']`), kein Update
+  nötig. Umfrage im Forum als Discourse-`[poll]` (drei Abstimmungen: Aufbau, Stationswerte, Hersteller).
+
 ## 0.59.2 (29.11.2026)
 
 - **Ecovacs GOAT: Zustand auch bei unbekannter Geräteklasse** (Forum brdiver677 144636/198, GOAT O600 RTK). Akku,
