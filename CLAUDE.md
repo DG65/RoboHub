@@ -636,7 +636,9 @@
   ausgeblendet (vacuum-map-parser-roborock `_parse_submap`, image_parser `removed_map` → außen). `unterkarteAnwenden()` per
   strtr + String-AND (schnell auch bei 1 Mio. Punkten). Teppich nur mit Eigenschaft `KarteTeppich`, Option reist als
   `Teppich` in der Kontoanfrage. **Noch nie an echter Karte gesehen** — Debug „Karte" zeigt „ausgeblendet n Punkte, Teppich n Punkte".
-- Stationsteile `strainer_work_times`/`cleaning_brush_work_times` sind Zähler (150/300), keine Sekunden → nur Prozent.
+- Stationsteile `strainer_work_times`/`cleaning_brush_work_times` sind Zähler (150/300), keine Sekunden → bisher nur Prozent.
+  **Belegt (Forum alsk1 #214, 03.12.2026, App-Historie):** `strainer_work_times` zählt Moppwäschen (10 Wäschen = −10). Geplant:
+  „Waschwanne: verbleibende Moppwäschen“ (150 − n). Reinigungsbürste (300) vermutlich ebenso, unbelegt.
   `TEILE` im Gerätemodul: Position = Wert der Variable „Verbrauchsteil zurücksetzen“ → nur hinten anfügen.
 
 ## Roborock Q7 / B01 (0.54.0)
