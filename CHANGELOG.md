@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.59.5 (03.12.2026)
+
+- **Dreame/MOVA Produktbild, Fehlersuche** (PN mik 144995/23: Aqua 20 Ultra `dreame.vacuum.r501ua`, Rohdaten zeigen
+  `deviceInfo.mainImage`, aber keine https-Bildadresse mit Dateiendung im ganzen Datensatz). `bildVon()` nimmt zusätzlich
+  `sideImage.imageUrl` und `images[]` (Objekte mit `imageUrl` oder Adressen), auch ohne Dateiendung. Neu in „📋 Rohdaten“:
+  `liste.bildfelder` mit dem gekürzten Inhalt von mainImage/overlook/icon/popup/sideImage/images (Zeichenketten max.
+  200 Zeichen, höchstens 10 Einträge je Ebene). Kein http→https-Umschreiben ohne Beleg. 1/1 Gegenprobe (Adressen ohne
+  Endung; mit Endung fand das bisherige Sicherheitsnetz sie schon).
+
 ## 0.59.4 (03.12.2026)
 
 - **Eigenes Produktbild** (PN mik 144995/21: Dreame Aqua 20 Ultra ohne Bild). Eigenschaft `EigenesBild` (Adresse) unter

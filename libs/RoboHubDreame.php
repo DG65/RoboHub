@@ -199,8 +199,15 @@ class RoboHubDreame implements RoboHubTreiber
      */
     public static function bildVon(array $record): string
     {
-        foreach (['mainImage', 'overlook', 'icon', 'popup'] as $feld) {
+        foreach (['mainImage', 'overlook', 'icon', 'popup', 'sideImage'] as $feld) {
             $url = (string)($record['deviceInfo'][$feld]['imageUrl'] ?? '');
+            if (self::istBildUrl($url)) {
+                return $url;
+            }
+        }
+        // Manche Modelle führen nur eine Bilderliste (Objekte mit imageUrl oder Adressen).
+        foreach ((array)($record['deviceInfo']['images'] ?? []) as $bild) {
+            $url = (string)(is_array($bild) ? ($bild['imageUrl'] ?? '') : $bild);
             if (self::istBildUrl($url)) {
                 return $url;
             }
@@ -209,6 +216,43 @@ class RoboHubDreame implements RoboHubTreiber
         // (Live 11.10.2026: Dreame r9547a und MOVA g2529c liefern mainImage.)
         $treffer = self::bildPfade($record);
         return $treffer ? (string)reset($treffer) : '';
+    }
+
+    /**
+     * Rohdaten: Inhalt der Bildfelder aus deviceInfo, gekürzt — damit sichtbar
+     * wird, wo ein Modell sein Bild führt, wenn bildVon() nichts findet.
+     */
+    public static function bildFelder(array $record): array
+    {
+        $out = [];
+        foreach (['mainImage', 'overlook', 'icon', 'popup', 'sideImage', 'images'] as $feld) {
+            if (!array_key_exists($feld, (array)($record['deviceInfo'] ?? []))) {
+                continue;
+            }
+            $wert = $record['deviceInfo'][$feld];
+            $out[$feld] = is_array($wert) || is_string($wert)
+                ? self::kuerzen($wert)
+                : $wert;
+        }
+        return $out;
+    }
+
+    private static function kuerzen($wert, int $tiefe = 0)
+    {
+        if (is_string($wert)) {
+            return mb_strlen($wert) > 200 ? mb_substr($wert, 0, 200) . '…' : $wert;
+        }
+        if (!is_array($wert)) {
+            return $wert;
+        }
+        if ($tiefe >= 3) {
+            return '[' . count($wert) . ' Einträge]';
+        }
+        $out = [];
+        foreach (array_slice($wert, 0, 10, true) as $k => $v) {
+            $out[$k] = self::kuerzen($v, $tiefe + 1);
+        }
+        return $out;
     }
 
     private static function istBildUrl(string $url): bool
@@ -353,7 +397,8 @@ class RoboHubDreame implements RoboHubTreiber
             'modell'        => $modell,
             'firmware'      => $eintrag['ver'] ?? null,
             'liste'         => ['online' => $eintrag['online'] ?? null, 'latestStatus' => $eintrag['latestStatus'] ?? null, 'battery' => $eintrag['battery'] ?? null,
-                                'felder' => array_keys($eintrag), 'deviceInfo' => array_keys((array)($eintrag['deviceInfo'] ?? [])), 'bilder' => self::bildPfade($eintrag)],
+                                'felder' => array_keys($eintrag), 'deviceInfo' => array_keys((array)($eintrag['deviceInfo'] ?? [])), 'bilder' => self::bildPfade($eintrag),
+                                'bildfelder' => self::bildFelder($eintrag)],
             'properties'    => $p,
             'fehlendeBloecke' => $fehlBloecke,
             'uebersprungeneBloecke' => $ueberspringen,

@@ -990,6 +990,11 @@ check('Bild: nur https, kein Einschleusen von HTML', RoboHubDreame::bildVon(['de
     && RoboHubDreame::bildVon(['deviceInfo' => ['mainImage' => ['imageUrl' => ''], 'icon' => ['imageUrl' => 'https://x/i.png']]]) === 'https://x/i.png');
 check('Mäher ohne Bild in der Liste → kein Bild (Symbol als Ersatz)', RoboHubDreame::bildVon([]) === '');
 check('Bild an anderer Stelle im Datensatz wird gefunden', RoboHubDreame::bildVon(['deviceInfo' => ['extendScType' => ['x'], 'imageUrl' => 'https://cdn/x/robot.png']]) === 'https://cdn/x/robot.png');
+check('Bild aus sideImage oder Bilderliste', RoboHubDreame::bildVon(['deviceInfo' => ['mainImage' => ['imageUrl' => ''], 'sideImage' => ['imageUrl' => 'https://x/s?v=1']]]) === 'https://x/s?v=1'
+    && RoboHubDreame::bildVon(['deviceInfo' => ['images' => [['imageUrl' => 'https://x/l?v=1']]]]) === 'https://x/l?v=1'
+    && RoboHubDreame::bildVon(['deviceInfo' => ['images' => ['https://x/m?v=1']]]) === 'https://x/m?v=1');
+check('Rohdaten zeigen Bildfelder gekürzt', ($bf = RoboHubDreame::bildFelder(['deviceInfo' => ['mainImage' => ['imageUrl' => '', 'x' => str_repeat('a', 300)], 'model' => 'm']]))
+    && array_keys($bf) === ['mainImage'] && $bf['mainImage']['imageUrl'] === '' && mb_strlen($bf['mainImage']['x']) === 201);
 check('Nicht-Bild-Adressen werden ignoriert', RoboHubDreame::bildVon(['keyDefine' => ['url' => 'https://cdn/x/define.json']]) === '');
 check('Rohdaten listen Felder und Bildpfade', strpos($geraet->Rohdaten(), '"bilder": {') !== false && strpos($geraet->Rohdaten(), '"felder": [') !== false);
 check('Kachel: Station meldet Staubbeutel „Prüfen" als Hinweis', in_array('🗑️ Staubbeutel: Prüfen', $k['hinweise'] ?? [], true), json_encode($k['hinweise'] ?? []));
