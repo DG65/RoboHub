@@ -157,8 +157,9 @@ Bedienung nutzt die Anmeldung der Visualisierung. Über den Doppelpfeil kommen w
 gewohnt alle Variablen.
 
 **Kleine Kachel (seit 0.58.0):** Ist die Kachel klein, zeigt sie nur Symbol, Zustand und Akku, auf Wunsch
-mit den Knöpfen Start/Pause, Station und Orten — passend für eine Übersichtsseite. Über die zwei Pfeile oben
-rechts maximiert, ist sie groß und zeigt wieder alles. Unter „Kachel und IPSView“ lässt sich die Ansicht auch
+mit den Knöpfen Start/Pause, Station und Orten — passend für eine Übersichtsseite. Für die vollständige
+Ansicht eine größere Kachel nehmen, z. B. auf einer eigenen Seite; maximiert (die zwei Pfeile oben rechts) zeigt
+Symcon stattdessen die Liste der Variablen der Instanz. Unter „Kachel und IPSView“ lässt sich die Ansicht auch
 fest auf „immer vollständig“ oder „immer kurz“ stellen, und jeder Abschnitt der vollständigen Ansicht (Karte,
 Räume, Station, Programme, Zeitpläne, Einstellungen, Überblick, Verbrauchsteile, Details) einzeln ausblenden.
 Fehler und Hinweise erscheinen immer.

@@ -876,6 +876,18 @@ foreach (['raeume', 'station', 'programme', 'zeitplaene', 'uebersicht', 'teile',
         $fehltZeigt[] = $teil;
     }
 }
+// 0.59.4 (PN mik 144995/21): eigenes Produktbild vor dem des Herstellers, nur http(s).
+$bildHersteller = kachelJson($geraet->GetVisualizationTile())['bild'];
+$geraet->props['EigenesBild'] = ' https://example.org/l20.png ';
+$bEigen = kachelJson($geraet->GetVisualizationTile())['bild'];
+$geraet->props['EigenesBild'] = 'javascript:alert(1)';
+$bBoese = kachelJson($geraet->GetVisualizationTile())['bild'];
+$geraet->props['EigenesBild'] = 'https://example.org/a.png" onerror="x';
+$bQuote = kachelJson($geraet->GetVisualizationTile())['bild'];
+$geraet->props['EigenesBild'] = '';
+check('Eigenes Produktbild ersetzt das des Herstellers; ungültige Adressen (javascript:, Anführungszeichen) → Herstellerbild',
+    $bEigen === 'https://example.org/l20.png' && $bBoese === $bildHersteller && $bQuote === $bildHersteller
+    && kachelJson($geraet->GetVisualizationTile())['bild'] === $bildHersteller, json_encode([$bEigen, $bBoese, $bQuote]));
 // Umfrage zur Kachel (Dietmar 30.11.2026): Hinweis in Kachel (voll + kurz, je Gerät ausblendbar) und Formular, endet mit „bis“.
 $ku = kachelJson($geraet->GetVisualizationTile())['umfrage'] ?? null;
 $uFormular = json_encode(json_decode(konsole($geraet->GetConfigurationForm()), true), JSON_UNESCAPED_UNICODE);

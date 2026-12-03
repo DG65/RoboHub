@@ -123,9 +123,9 @@
   Symcons Maximieren-Pfeile; VISU_OpenObject bewusst nicht (öffnet auf allen Geräten). Nie live in Symcon gesehen —
   Schwellen ggf. nach Rückmeldung anpassen.
 - **Korrektur (PN mik #21, 03.12.2026):** Maximieren zeigt bei Modul-Kacheln NICHT die große Kachel, sondern die
-  Variablenliste der Instanz. README/NEWS/Formulartext „maximiert zeigt wieder alles“ beim nächsten Release berichtigen.
-- **Offen (mik #21):** Dreame Aqua 20 Ultra ohne Produktbild → Modellkennung + Rohdaten erbeten; Idee: Eigenschaft
-  „Eigenes Produktbild“ (URL) für alle Hersteller.
+  Variablenliste der Instanz. Formulartext und README seit 0.59.4 berichtigt.
+- **Eigenes Produktbild (0.59.4, mik #21):** `EigenesBild` (http(s)-Adresse) vor dem Herstellerbild (`kachelBild()`).
+  Offen: warum Dreame für den Aqua 20 Ultra kein Bild liefert (Modellkennung + Rohdaten erbeten).
 
 ## Kachel und IPSView (0.3.0)
 

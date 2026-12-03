@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.59.4 (03.12.2026)
+
+- **Eigenes Produktbild** (PN mik 144995/21: Dreame Aqua 20 Ultra ohne Bild). Eigenschaft `EigenesBild` (Adresse) unter
+  „Kachel und IPSView“; `kachelBild()` nimmt sie vor dem Herstellerbild, nur `http(s)://` ohne Leer- und Anführungszeichen,
+  sonst das Herstellerbild. Gilt für alle Hersteller, Kachel und IPSView-Seite. 2/2 Gegenproben.
+- **Korrektur Maximieren:** Bei Modul-Kacheln zeigt Symcon maximiert die Variablenliste, nicht die große Kachel (mik).
+  Formulartext und README berichtigt.
+
 ## 0.59.3 (30.11.2026)
 
 - **Hinweis auf die Umfrage zur Kachel** (Dietmars Entscheidung 30.11.2026: Reiter Übersicht/Roboter/Station/Karte, Anlass

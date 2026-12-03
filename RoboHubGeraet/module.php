@@ -81,6 +81,8 @@ class RoboHubGeraet extends IPSModule
         $this->RegisterPropertyInteger('Symbole', 0);      // 0 Symcon-Symbole (icons.js), 1 Emojis (Forum Thilo 26.10.2026)
         $this->RegisterPropertyBoolean('EinstellungenZeigen', true);
         // 0.58.0 (Forum mik 144636): Kurzansicht für kleine Kacheln und Abschnitte einzeln ausblendbar.
+        // 0.59.4 (PN mik 144995/21): eigenes Produktbild, wenn der Hersteller keins liefert (Dreame Aqua 20 Ultra).
+        $this->RegisterPropertyString('EigenesBild', '');
         $this->RegisterPropertyInteger('KachelAnsicht', 0);   // 0 automatisch nach Größe, 1 immer vollständig, 2 immer kurz
         $this->RegisterPropertyBoolean('KurzBefehle', true);
         foreach (self::KACHEL_ABSCHNITTE as $prop => $teil) {
@@ -1850,7 +1852,7 @@ class RoboHubGeraet extends IPSModule
 
         return (string)json_encode([
             'klasse'      => $klasse,
-            'bild'        => $this->ReadAttributeString('Bild'),
+            'bild'        => $this->kachelBild(),
             'zustand'     => $zustand,
             'zustandText' => RoboHubModell::zustandsName($zustand, $klasse),
             'unterzeile'  => implode(' · ', $unter),
@@ -1891,6 +1893,18 @@ class RoboHubGeraet extends IPSModule
             'hook'        => $this->hookPfad(),
             'texte'       => $mitTexten ? array_combine(self::KACHEL_TEXTE, array_map([RoboHubText::class, 't'], self::KACHEL_TEXTE)) : null,
         ], JSON_UNESCAPED_UNICODE);
+    }
+
+    /** Produktbild der Kachel: eigenes Bild (Formular) vor dem Bild des Herstellers; nur http(s)-Adressen. */
+    private function kachelBild(): string
+    {
+        $eigen = trim($this->ReadPropertyString('EigenesBild'));
+        return self::bildAdresseGueltig($eigen) ? $eigen : $this->ReadAttributeString('Bild');
+    }
+
+    private static function bildAdresseGueltig(string $url): bool
+    {
+        return $url !== '' && preg_match('#^https?://[^\s"\'<>]+$#i', $url) === 1;
     }
 
     /** Auswahllisten für den Start mit Wahl: [['wert', 'text'], …] je Modus/Saugstufe; leer = keine Auswahl. */
@@ -2015,6 +2029,8 @@ class RoboHubGeraet extends IPSModule
                     ['caption' => 'Dark', 'value' => 2],
                 ]],
                 ['type' => 'Label', 'caption' => 'Symcon does not tell a tile whether the visualization is set to light or dark. If the text is hard to read, set "Light" or "Dark" here.'],
+                ['type' => 'ValidationTextBox', 'name' => 'EigenesBild', 'caption' => 'Own product image (address of an image, optional)', 'width' => '600px'],
+                ['type' => 'Label', 'caption' => 'Replaces the vendor\'s product image in the tile and on the IPSView page, e.g. when the vendor provides none for your model. Enter an image address starting with https:// — the image is loaded from there by the displaying device.'],
                 ['type' => 'Select', 'name' => 'Symbole', 'caption' => 'Icons in the tile', 'options' => [
                     ['caption' => 'Symcon icons (like the rest of the visualization)', 'value' => 0],
                     ['caption' => 'Emojis (colourful characters of the device)', 'value' => 1],
@@ -2025,7 +2041,7 @@ class RoboHubGeraet extends IPSModule
                     ['caption' => 'Always complete', 'value' => 1],
                     ['caption' => 'Always short (symbol, state, battery)', 'value' => 2],
                 ]],
-                ['type' => 'Label', 'caption' => 'The short view shows only the symbol, state and battery — for a small tile on the main page. Maximized (the two arrows at the top right) the tile is large and shows everything again.'],
+                ['type' => 'Label', 'caption' => 'The short view shows only the symbol, state and battery — for a small tile on the main page. For the complete view, use a larger tile, e.g. on a page of its own; maximizing (the two arrows at the top right) shows Symcon\'s list of the instance\'s variables instead.'],
                 ['type' => 'CheckBox', 'name' => 'KurzBefehle', 'caption' => 'Short view: show the commands (Start/Pause, Station, Locate)'],
                 ['type' => 'Label', 'caption' => 'Show in the complete view:'],
                 ['type' => 'CheckBox', 'name' => 'KarteZeigen', 'caption' => 'Show map image (rooms or mowing zones to tap)'],

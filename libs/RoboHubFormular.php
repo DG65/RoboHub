@@ -26,6 +26,10 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.59.4' => [
+            '• Robot: new field "Own product image" under "Tile and IPSView" — an image address that replaces the vendor\'s product image, e.g. when the vendor provides none for your model.',
+            '• Correction: maximizing a small tile shows Symcon\'s list of variables, not the large tile — for the complete view use a larger tile, e.g. on a page of its own.',
+        ],
         '0.59.3' => [
             '• Survey: I am planning a larger change to the tile (tabs for overview, robot, station and map). Please take part in the short survey in the forum — the tile and this form link to it.',
         ],
