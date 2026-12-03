@@ -200,14 +200,14 @@ class RoboHubDreame implements RoboHubTreiber
     public static function bildVon(array $record): string
     {
         foreach (['mainImage', 'overlook', 'icon', 'popup', 'sideImage'] as $feld) {
-            $url = (string)($record['deviceInfo'][$feld]['imageUrl'] ?? '');
+            $url = self::adresseKodieren((string)($record['deviceInfo'][$feld]['imageUrl'] ?? ''));
             if (self::istBildUrl($url)) {
                 return $url;
             }
         }
         // Manche Modelle führen nur eine Bilderliste (Objekte mit imageUrl oder Adressen).
         foreach ((array)($record['deviceInfo']['images'] ?? []) as $bild) {
-            $url = (string)(is_array($bild) ? ($bild['imageUrl'] ?? '') : $bild);
+            $url = self::adresseKodieren((string)(is_array($bild) ? ($bild['imageUrl'] ?? '') : $bild));
             if (self::istBildUrl($url)) {
                 return $url;
             }
@@ -255,6 +255,21 @@ class RoboHubDreame implements RoboHubTreiber
         return $out;
     }
 
+    /**
+     * Dreame führt neuere Bilder mit Leer- und Sonderzeichen im Dateinamen
+     * (live 03.12.2026, Aqua 20 Ultra r501ua: „…Complete 欧C 岩纹白.png“).
+     * Leerzeichen, Steuer- und Nicht-ASCII-Zeichen sowie " ' < > werden
+     * prozentkodiert, vorhandene %-Kodierungen bleiben. Nur für https-Adressen.
+     */
+    public static function adresseKodieren(string $url): string
+    {
+        $url = trim($url);
+        if (stripos($url, 'https://') !== 0) {
+            return $url;
+        }
+        return (string)preg_replace_callback('/[^\x21-\x7E]|["\'<>]/u', fn ($m) => rawurlencode($m[0]), $url);
+    }
+
     private static function istBildUrl(string $url): bool
     {
         return (bool)preg_match('#^https://[^\s"\'<>]+$#', $url);
@@ -268,8 +283,8 @@ class RoboHubDreame implements RoboHubTreiber
             $p = $pfad === '' ? (string)$k : $pfad . '.' . $k;
             if (is_array($v)) {
                 $out += self::bildPfade($v, $p);
-            } elseif (is_string($v) && self::istBildUrl($v) && preg_match('#\.(png|jpe?g|webp|gif)(\?|$)#i', $v)) {
-                $out[$p] = $v;
+            } elseif (is_string($v) && self::istBildUrl($u = self::adresseKodieren($v)) && preg_match('#\.(png|jpe?g|webp|gif)(\?|$)#i', $u)) {
+                $out[$p] = $u;
             }
         }
         return $out;

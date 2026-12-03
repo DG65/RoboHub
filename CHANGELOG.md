@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.59.6 (03.12.2026)
+
+- **Dreame-Produktbild mit Leer-/Sonderzeichen** (Forum mik 144995/26, Rohdaten aus 0.59.5): Aqua 20 Ultra (r501ua) führt
+  in mainImage/overlook/icon/popup `…/plm/<uuid>R501UA-Aqua20 Pro Ultra Roller X Complete 欧C 岩纹白.png`; `istBildUrl()`
+  verwarf die Adresse wegen der Leerzeichen. Neu `adresseKodieren()`: Leer-, Steuer-, Nicht-ASCII-Zeichen und `" ' < >`
+  werden prozentkodiert (vorhandene %-Folgen bleiben), in `bildVon()` und `bildPfade()`. Kodierte Adresse live geprüft:
+  HTTP 200, image/png. Eingeschleuste Anführungszeichen werden jetzt kodiert statt verworfen (Prüfung angepasst). 1/1 Gegenprobe.
+
 ## 0.59.5 (03.12.2026)
 
 - **Dreame/MOVA Produktbild, Fehlersuche** (PN mik 144995/23: Aqua 20 Ultra `dreame.vacuum.r501ua`, Rohdaten zeigen

@@ -986,7 +986,7 @@ check('Kachel-HTML: jedes benutzte Symbol gibt es in Symcons Satz, jedes hat ein
 check('Kachel: Einstellung „Symbole" kommt mit (Standard Symcon-Symbole)', ($k['symbole'] ?? null) === 0);
 check('Kachel: Produktbild aus der Geräteliste', ($k['bild'] ?? '') === 'https://oss.iot.dreame.tech/pub/pic/000000/ali_dreame/dreame.vacuum.r95475/bild.png');
 check('Bild: nur https, kein Einschleusen von HTML', RoboHubDreame::bildVon(['deviceInfo' => ['mainImage' => ['imageUrl' => 'http://x/a.png']]]) === ''
-    && RoboHubDreame::bildVon(['deviceInfo' => ['mainImage' => ['imageUrl' => 'https://x/a.png" onerror="alert(1)']]]) === ''
+    && !preg_match('/["\'<>\s]/', RoboHubDreame::bildVon(['deviceInfo' => ['mainImage' => ['imageUrl' => 'https://x/a.png" onerror="alert(1)']]]))
     && RoboHubDreame::bildVon(['deviceInfo' => ['mainImage' => ['imageUrl' => ''], 'icon' => ['imageUrl' => 'https://x/i.png']]]) === 'https://x/i.png');
 check('Mäher ohne Bild in der Liste → kein Bild (Symbol als Ersatz)', RoboHubDreame::bildVon([]) === '');
 check('Bild an anderer Stelle im Datensatz wird gefunden', RoboHubDreame::bildVon(['deviceInfo' => ['extendScType' => ['x'], 'imageUrl' => 'https://cdn/x/robot.png']]) === 'https://cdn/x/robot.png');
@@ -995,6 +995,9 @@ check('Bild aus sideImage oder Bilderliste', RoboHubDreame::bildVon(['deviceInfo
     && RoboHubDreame::bildVon(['deviceInfo' => ['images' => ['https://x/m?v=1']]]) === 'https://x/m?v=1');
 check('Rohdaten zeigen Bildfelder gekürzt', ($bf = RoboHubDreame::bildFelder(['deviceInfo' => ['mainImage' => ['imageUrl' => '', 'x' => str_repeat('a', 300)], 'model' => 'm']]))
     && array_keys($bf) === ['mainImage'] && $bf['mainImage']['imageUrl'] === '' && mb_strlen($bf['mainImage']['x']) === 201);
+check('Dreame-Bild mit Leer- und Sonderzeichen im Namen (Aqua 20 Ultra, mik 144995/26)', RoboHubDreame::bildVon(['deviceInfo' => ['mainImage' => ['imageUrl' => 'https://oss.iot.dreame.tech/pub/media-file/plm/b33bR501UA-Aqua20 Pro Ultra 欧C 岩纹白.png']]])
+    === 'https://oss.iot.dreame.tech/pub/media-file/plm/b33bR501UA-Aqua20%20Pro%20Ultra%20%E6%AC%A7C%20%E5%B2%A9%E7%BA%B9%E7%99%BD.png'
+    && RoboHubDreame::adresseKodieren('https://x/a%20b.png') === 'https://x/a%20b.png');
 check('Nicht-Bild-Adressen werden ignoriert', RoboHubDreame::bildVon(['keyDefine' => ['url' => 'https://cdn/x/define.json']]) === '');
 check('Rohdaten listen Felder und Bildpfade', strpos($geraet->Rohdaten(), '"bilder": {') !== false && strpos($geraet->Rohdaten(), '"felder": [') !== false);
 check('Kachel: Station meldet Staubbeutel „Prüfen" als Hinweis', in_array('🗑️ Staubbeutel: Prüfen', $k['hinweise'] ?? [], true), json_encode($k['hinweise'] ?? []));

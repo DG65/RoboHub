@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.59.6' => [
+            '• Dreame/MOVA: product images whose file name contains spaces or special characters are now shown (e.g. Aqua 20 Ultra).',
+        ],
         '0.59.5' => [
             '• Dreame/MOVA: the product image is now also taken from the side image or the image list of the device list. "📋 Show raw data" now shows the content of the image fields, so a missing image can be traced.',
         ],
