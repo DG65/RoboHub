@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.60.1 (04.12.2026)
+
+- **Dreame/MOVA: aktuelle Karte über `curr_id`** (Forum mik 144995/30, Aqua 20 zeigte die alte Erstkartierung):
+  `aktuelleKarte()` wählt aus `mapstr` den Eintrag, dessen Kopf-Kartennummer (mapId, Byte 0) gleich `curr_id` ist —
+  wie Tasshack (map.py, MAP_PARAMETER_CURR_ID); Rückfall auf das `id`-Feld, dann die alte Regel (first/id = 0, sonst
+  erster). Bisher nahm RoboHub bei Einträgen ohne first/id = 0 einfach `mapstr[0]`. Live Privat: Barny II hat 2 Karten
+  mit `id`, ohne `first`. Rohdaten zeigen jetzt `kartennummern` und `gewaehlt`.
+- **Raum-Einstellungszeile** nur, solange Modus und Saugstufe „wie eingestellt“ sind, nie in der Kurzansicht (mik /30).
+
 ## 0.60.0 (04.12.2026)
 
 - **Kurzansicht frei zusammenstellen** (PN mik 144995/28): `KurzBild` (Produktbild mit Zustandsmarke statt Symbol) und

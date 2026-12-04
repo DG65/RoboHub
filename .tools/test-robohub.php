@@ -1660,6 +1660,14 @@ $pText = strtr(base64_encode(gzcompress($pKopf . '{}')), '+/', '-_');
 check('Position aus Kartenrahmen-Kopf (auch Teilrahmen)', RoboHubDreame::kopfPosition($pText) === [1500, -200, 45], json_encode(RoboHubDreame::kopfPosition($pText)));
 $ohne = strtr(base64_encode(gzcompress(pack('v', 1) . pack('v', 7) . chr(80) . pack('v', 32767) . pack('v', 32767) . pack('v', 32767) . str_repeat("\0", 16))), '+/', '-_');
 check('32767 = keine Position', RoboHubDreame::kopfPosition($ohne) === null);
+// Kartenliste: aktuelle Karte über curr_id = Kartennummer im Kopf (Tasshack), nicht Listenplatz (mik 144995/30).
+$kText = function (int $nr): string { return strtr(base64_encode(gzcompress(pack('v', $nr) . str_repeat("\0", 25) . '{}')), '+/', '-_'); };
+$liste = [['map' => $kText(3), 'first' => 0], ['map' => $kText(7)]];
+$auf = [];
+check('Kartenliste: curr_id wählt die Karte mit passender Nummer', (RoboHubDreame::aktuelleKarte($liste, 7, 'x', $auf)['map'] ?? '') === $kText(7) && strpos($auf['gewaehlt'], 'curr_id') !== false, json_encode($auf));
+check('Kartenliste: ohne curr_id wie bisher (first = 0)', (RoboHubDreame::aktuelleKarte($liste, null, 'x')['map'] ?? '') === $kText(3));
+check('Kartenliste: curr_id ohne Treffer → Rückfall', (RoboHubDreame::aktuelleKarte($liste, 9, 'x')['map'] ?? '') === $kText(3));
+check('Kartenliste: leer → null', RoboHubDreame::aktuelleKarte([], 1, 'x') === null);
 $fc = new FakeCloud('dreame');
 $push = $fc->pushLesen(json_encode(['did' => '5', 'data' => ['method' => 'properties_changed', 'params' => [['siid' => 6, 'piid' => 1, 'value' => $pText], ['siid' => 3, 'piid' => 1, 'value' => 50], ['did' => '777', 'siid' => 1, 'piid' => 4, 'value' => $tele]]]]));
 check('Echtzeit: Positionen als _position, Kartentext selbst nicht als Wert', $push === ['5' => ['_position' => [1500, -200, 45], '3.1' => 50], '777' => ['_position' => [1230, -450, 90]]], json_encode($push));

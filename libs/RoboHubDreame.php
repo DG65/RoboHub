@@ -1812,12 +1812,7 @@ PEM;
                 $aufbau['mapstr[' . $i . '].' . $f] = gettype($v) . '(' . strlen((string)json_encode($v)) . ')';
             }
         }
-        $erste = $karten[0] ?? null;
-        foreach ($karten as $k) {
-            if (is_array($k) && ((int)($k['first'] ?? -1) === 0 || (int)($k['id'] ?? -1) === 0)) {
-                $erste = $k;
-            }
-        }
+        $erste = self::aktuelleKarte($karten, $inhalt['curr_id'] ?? null, (string)($geraet['modell'] ?? ''), $aufbau);
         // Vollständige Karte („map") wie Tasshack; „thb" ist eine Vorschau ohne Raum-Einstellungen
         // (Live-Befund Barny 12.10.2026) und nur noch Rückfall.
         $kartenText = is_array($erste) ? (string)($erste['map'] ?? $erste['thb'] ?? '') : '';
@@ -1914,6 +1909,40 @@ PEM;
             return null;
         }
         return [$x, $y, $vz((int)$k['rw'])];
+    }
+
+    /**
+     * Die aktuelle Karte aus der Kartenliste („mapstr"): die, deren Kartennummer im Kopf
+     * (mapId, Byte 0) gleich „curr_id" der Kartendatei ist — so wählt Tasshack (map.py,
+     * MAP_PARAMETER_CURR_ID). Nach Neukartierung kann die Liste die alte Karte noch vorn
+     * führen (Forum mik 144995/30, Aqua 20). Ohne Treffer wie bisher: Eintrag mit
+     * first/id = 0, sonst der erste.
+     */
+    public static function aktuelleKarte(array $karten, $currId, string $modell, array &$aufbau = []): ?array
+    {
+        $nummern = [];
+        if (is_numeric($currId)) {
+            foreach ($karten as $i => $k) {
+                $roh = is_array($k) ? self::karteEntpacken((string)($k['map'] ?? $k['thb'] ?? ''), $modell) : null;
+                $nummern[$i] = $roh === null ? null : (int)unpack('v', $roh)[1];
+            }
+            $aufbau['kartennummern'] = json_encode($nummern) . ' curr_id ' . (int)$currId;
+            foreach ($nummern as $i => $n) {
+                // Kopfnummer, sonst das „id"-Feld des Eintrags (Live Privat 04.12.: Einträge tragen id, kein first).
+                if ($n === (int)$currId || ($n === null && is_array($karten[$i]) && isset($karten[$i]['id']) && (int)$karten[$i]['id'] === (int)$currId)) {
+                    $aufbau['gewaehlt'] = 'mapstr[' . $i . '] (curr_id)';
+                    return $karten[$i];
+                }
+            }
+        }
+        $erste = $karten[0] ?? null;
+        foreach ($karten as $k) {
+            if (is_array($k) && ((int)($k['first'] ?? -1) === 0 || (int)($k['id'] ?? -1) === 0)) {
+                $erste = $k;
+            }
+        }
+        $aufbau['gewaehlt'] = 'Rückfall first/id/erster';
+        return is_array($erste) ? $erste : null;
     }
 
     /** Kartentext („Base64[,Schlüssel]") → entschlüsselte, entpackte Bytes (mind. 27 Byte Kopf) oder null. */

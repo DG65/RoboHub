@@ -292,8 +292,9 @@ function raeumeBlock(d, bedienbar, klein) {
   if (bedienbar && (d.raeume || []).length && (zr || gewaehlt.length)) {
     r += '<div class="block">' + (zr && !klein ? '<p class="abschnitt">' + T(d.klasse === 'maeher' ? 'Mow zone' : 'Clean room') + '</p>' : '') + '<div class="chips">';
     if (zr) { d.raeume.forEach(function (x) { r += '<button class="chip' + (gewaehlt.indexOf(x.id) >= 0 ? ' an' : '') + '"' + (x.info ? ' title="' + esc(x.info) + '"' : '') + ' onclick="raumWaehlen(' + x.id + ')">' + esc(x.name) + '</button>'; }); }
-    // Einstellungen der gewählten Räume (aus der App) unter den Knöpfen — so sieht man vor dem Start, was passiert.
-    d.raeume.filter(function (x) { return gewaehlt.indexOf(x.id) >= 0 && x.info; }).forEach(function (x) {
+    // Einstellungen der gewählten Räume (aus der App) unter den Knöpfen — nur solange Modus und Saugstufe
+    // „wie eingestellt" sind (dann beschreibt die Zeile, was passiert), nie in der Kurzansicht (mik 144995/30).
+    d.raeume.filter(function (x) { return !klein && startModus == -1 && startSaug == -1 && gewaehlt.indexOf(x.id) >= 0 && x.info; }).forEach(function (x) {
       r += '<div class="raumeinst">' + esc(x.name) + ': ' + esc(x.info) + '</div>';
     });
     r += '</div>';
