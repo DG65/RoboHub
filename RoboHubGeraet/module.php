@@ -90,6 +90,7 @@ class RoboHubGeraet extends IPSModule
         $this->RegisterPropertyBoolean('KurzRaeume', false);
         $this->RegisterPropertyBoolean('BildMedium', false);
         $this->RegisterAttributeString('BildMediumQuelle', '');
+        $this->RegisterAttributeString('ProduktBildStand', '');   // letzter Abruf fürs Formular (alsk1 144636/220)
         foreach (self::KACHEL_ABSCHNITTE as $prop => $teil) {
             $this->RegisterPropertyBoolean($prop, true);
         }
@@ -1078,6 +1079,25 @@ class RoboHubGeraet extends IPSModule
         }
     }
 
+    /** Ergebnis des letzten Produktbild-Abrufs als Formularzeile (alsk1 144636/220: „erscheint nicht“ ohne Hinweis). */
+    private function produktBildStandText(): string
+    {
+        $url = $this->kachelBild();
+        if ($url === '') {
+            return RoboHubText::t('Status: no product image is known for this robot — enter an own image address above.');
+        }
+        $s = json_decode((string)$this->ReadAttributeString('ProduktBildStand'), true);
+        if (!is_array($s) || (string)($s['url'] ?? '') !== $url) {
+            return RoboHubText::t('Status: not loaded yet (%s).', $url);
+        }
+        $wann = date('d.m.Y H:i', (int)($s['t'] ?? 0));
+        if (!empty($s['ok'])) {
+            return RoboHubText::t('Status: loaded on %s (%s, %s KB).', $wann, strtoupper((string)($s['endung'] ?? '')), (string)($s['kb'] ?? 0));
+        }
+        $g = (array)($s['grund'] ?? ['', '']);
+        return RoboHubText::t('Status: not loaded on %s — %s. Address: %s', $wann, RoboHubText::t((string)($g[0] ?? ''), (string)($g[1] ?? '')), $url);
+    }
+
     /** Erkannte Bildformate (Dateikopf) → Dateiendung; anderes (z. B. eine HTML-Fehlerseite) wird nicht übernommen. */
     public static function bildEndung(string $daten): ?string
     {
@@ -1111,7 +1131,16 @@ class RoboHubGeraet extends IPSModule
         $endung = is_string($daten) && strlen($daten) <= self::BILD_MAX_BYTES ? self::bildEndung($daten) : null;
         if ($endung === null) {
             $this->SetBuffer('ProduktBildFehler', (string)time());
-            $this->SendDebug('Produktbild', 'nicht geladen (' . (is_string($daten) ? strlen($daten) . ' Bytes, kein Bild oder zu groß' : 'keine Antwort') . '): ' . $url, 0);
+            if (!is_string($daten) || $daten === '') {
+                $grund = ['No response from the image address', ''];
+            } elseif (strlen($daten) > self::BILD_MAX_BYTES) {
+                $grund = ['Image larger than 5 MB (%s KB)', (string)round(strlen($daten) / 1024)];
+            } else {
+                // Anfang der Antwort zeigen (z. B. „<svg", „<html") — macht ein fremdes Format erkennbar.
+                $grund = ['Not a PNG, JPEG, GIF or WebP image (starts with "%s")', substr((string)preg_replace('/[^\x20-\x7E]/', '·', substr($daten, 0, 24)), 0, 24)];
+            }
+            $this->WriteAttributeString('ProduktBildStand', (string)json_encode(['t' => time(), 'ok' => false, 'grund' => $grund, 'url' => $url]));
+            $this->SendDebug('Produktbild', 'nicht geladen (' . vsprintf($grund[0], [$grund[1]]) . '): ' . $url, 0);
             return;
         }
         $datei = 'media/robohub-bild-' . $this->InstanceID . '.' . $endung;
@@ -1130,6 +1159,7 @@ class RoboHubGeraet extends IPSModule
         }
         IPS_SetMediaContent((int)$mid, base64_encode($daten));
         $this->WriteAttributeString('BildMediumQuelle', $url);
+        $this->WriteAttributeString('ProduktBildStand', (string)json_encode(['t' => time(), 'ok' => true, 'endung' => $endung, 'kb' => max(1, (int)round(strlen($daten) / 1024)), 'url' => $url]));
         $this->SetBuffer('ProduktBildFehler', '');
         $this->SendDebug('Produktbild', strlen($daten) . ' Bytes (' . $endung . ') aus ' . $url, 0);
     }
@@ -2159,6 +2189,7 @@ class RoboHubGeraet extends IPSModule
                 ['type' => 'Label', 'caption' => 'Replaces the vendor\'s product image in the tile and on the IPSView page, e.g. when the vendor provides none for your model. Enter an image address starting with https:// — the image is loaded from there by the displaying device.'],
                 ['type' => 'CheckBox', 'name' => 'BildMedium', 'caption' => 'Also provide the product image as a media object'],
                 ['type' => 'Label', 'name' => 'BildMediumHint', 'caption' => 'Creates the media object "Product image" below this robot (the own image if entered, otherwise the vendor\'s), e.g. for an image element in IPSView. Symcon downloads it once and again only when the address changes; switching off removes it again.'],
+                ['type' => 'Label', 'name' => 'BildMediumStand', 'caption' => $this->produktBildStandText(), 'visible' => $this->ReadPropertyBoolean('BildMedium')],
                 ['type' => 'Select', 'name' => 'Symbole', 'caption' => 'Icons in the tile', 'options' => [
                     ['caption' => 'Symcon icons (like the rest of the visualization)', 'value' => 0],
                     ['caption' => 'Emojis (colourful characters of the device)', 'value' => 1],

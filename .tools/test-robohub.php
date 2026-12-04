@@ -1816,6 +1816,8 @@ $pb = $pbObj();
 check('… eingeschaltet: Takt 1 s, dann Herstellerbild als PNG-Medienobjekt unter dem Roboter', $pbTakt === 1000 && ($geraet->timers['ProduktBild'] ?? -1) === 0
     && $pb !== null && $pb['media'] === MEDIATYPE_IMAGE && $pb['parent'] === $geraet->InstanceID && base64_decode((string)$pb['inhalt']) === $pbPng
     && str_ends_with((string)$pb['datei'], '.png') && $GLOBALS['URL_ABRUFE'] === [$pbHersteller], json_encode([$pbTakt, $GLOBALS['URL_ABRUFE'], $pb['datei'] ?? null]));
+$pbStand = function () use ($geraet): string { return (string)(new ReflectionMethod('RoboHubGeraet', 'produktBildStandText'))->invoke($geraet); };
+check('… Formular zeigt „geladen am … (PNG, … KB)“ (alsk1 144636/220)', strpos($pbStand(), 'geladen am') !== false && strpos($pbStand(), 'PNG') !== false, $pbStand());
 $pbPlanen->invoke($geraet, false);
 $geraet->ApplyChanges();
 check('… gleiche Adresse: kein neuer Download (Abruf und Formular)', ($geraet->timers['ProduktBild'] ?? 0) === 0);
@@ -1834,6 +1836,13 @@ $pbSperre = $geraet->timers['ProduktBild'] ?? 0;
 $pbPlanen->invoke($geraet, true);
 check('… keine Bilddaten (HTML-Fehlerseite): altes Bild bleibt, Abruf versucht es erst nach 1 h, Formular sofort',
     base64_decode((string)$pbNachFehler['inhalt']) === $pbJpg && $pbSperre === 0 && ($geraet->timers['ProduktBild'] ?? 0) === 1000);
+check('… Formular nennt den Grund samt Anfang der Antwort und die Adresse', strpos($pbStand(), 'nicht geladen') !== false && strpos($pbStand(), 'beginnt mit „<html>404') !== false
+    && strpos($pbStand(), 'https://example.org/kaputt.png') !== false, $pbStand());
+$GLOBALS['URL_ANTWORT']['https://example.org/leer.png'] = false;
+$geraet->props['EigenesBild'] = 'https://example.org/leer.png';
+$geraet->RequestAction('ProduktBild', 0);
+check('… keine Antwort: so benannt', strpos($pbStand(), 'keine Antwort') !== false, $pbStand());
+$geraet->props['EigenesBild'] = 'https://example.org/kaputt.png';
 check('… Bildformat am Dateikopf erkannt (PNG/JPEG/GIF/WebP, sonst nichts)', RoboHubGeraet::bildEndung($pbPng) === 'png' && RoboHubGeraet::bildEndung($pbJpg) === 'jpg'
     && RoboHubGeraet::bildEndung('GIF89a...') === 'gif' && RoboHubGeraet::bildEndung('RIFF0000WEBPVP8 ') === 'webp' && RoboHubGeraet::bildEndung('<svg') === null && RoboHubGeraet::bildEndung('') === null);
 $geraet->props['EigenesBild'] = '';

@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.60.2' => [
+            '• Robot: the form shows below "Also provide the product image as a media object" whether and when the image was loaded — or why not.',
+        ],
         '0.60.1' => [
             '• Dreame/MOVA: the map on the tile is again the current one — with several saved maps RoboHub now picks the one the robot is using (as in the app), not the first in the list.',
             '• Tile, rooms: the line with the room settings from the app only appears while mode and suction level are "as set", and no longer in the short view.',

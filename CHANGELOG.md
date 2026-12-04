@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.60.2 (04.12.2026)
+
+- **Produktbild-Medium: Stand im Formular** (Forum alsk1 144636/220, Roborock: „es erscheint keine Medien-Variable“, ohne
+  Hinweis warum). Attribut `ProduktBildStand` (Zeit, ok/Grund, Adresse), Formularzeile `BildMediumStand` (nur bei
+  eingeschaltetem Schalter): geladen am … (Format, KB) / nicht geladen — keine Antwort, > 5 MB oder kein Bildformat mit den
+  ersten 24 Zeichen der Antwort / kein Produktbild bekannt. Live Privat: Barny II legt das Medium an (219 541 Bytes PNG);
+  `Sys_GetURLContentEx` folgt 301-Weiterleitungen (google.com → www.google.com) — daran liegt es also nicht.
+
 ## 0.60.1 (04.12.2026)
 
 - **Dreame/MOVA: aktuelle Karte über `curr_id`** (Forum mik 144995/30, Aqua 20 zeigte die alte Erstkartierung):
