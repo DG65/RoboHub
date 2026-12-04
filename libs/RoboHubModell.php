@@ -183,7 +183,9 @@ final class RoboHubModell
         'Sensoren'           => ['Sensors', 1, ' %', 0, 54],
         'Abwasserfilter'     => ['Waste water outlet filter', 1, ' %', 0, 58],
         'Schmutzwasserbehaelter' => ['Dirty water tank (robot)', 1, ' %', 0, 59],
-        'Waschwanne'         => ['Wash tray (dock strainer)', 1, ' %', 0, 66],
+        'Waschwanne'         => ['Wash tray', 1, ' %', 0, 66],
+        // Roborock zählt die Waschwanne in Moppwäschen (150), nicht in Stunden (Forum alsk1 144636/214).
+        'WaschwanneWaeschen' => ['Wash tray: mop washes left', 1, '', 0, 67],
         'Station'            => ['Station', 3, '', 0, 60],
         'Frischwasser'       => ['Clean water', 3, '', 0, 61],
         'Schmutzwasser'      => ['Dirty water', 3, '', 0, 62],

@@ -1192,6 +1192,9 @@ class RoboHubGeraet extends IPSModule
             }
             $merker = md5((string)json_encode([$werte[$ident], $optionen[$ident] ?? null, in_array($ident, $schreibbar, true)]));
             $jetzt[$ident] = $merker;
+            if (isset(self::ALTE_NAMEN[$ident])) {
+                $this->alterStandardname($ident, RoboHubText::wert($name));
+            }
             // Nur überspringen, wenn die Variable den Wert auch wirklich trägt (von Hand oder von älteren
             // Versionen geändert → neu schreiben).
             if (($vorher[$ident] ?? '') === $merker && $this->hatVariable($ident) && $this->GetValue($ident) === (isset($optionen[$ident]) && is_array($optionen[$ident]) ? (int)$werte[$ident] : $this->typisiere($typ, $werte[$ident]))) {
@@ -1597,6 +1600,20 @@ class RoboHubGeraet extends IPSModule
         return $id !== false && (int)(IPS_GetVariable($id)['VariableAction'] ?? 0) > 0;
     }
 
+    /** Frühere Standardnamen (de/en), die RoboHub durch den heutigen ersetzt — selbst vergebene Namen bleiben. */
+    private const ALTE_NAMEN = ['Waschwanne' => ['Waschwanne (Sieb der Station)', 'Wash tray (dock strainer)']];
+
+    private function alterStandardname(string $ident, string $name): void
+    {
+        if (!isset(self::ALTE_NAMEN[$ident])) {
+            return;
+        }
+        $vid = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+        if ($vid !== false && in_array(IPS_GetName($vid), self::ALTE_NAMEN[$ident], true)) {
+            IPS_SetName($vid, $name);
+        }
+    }
+
     private function hatVariable(string $ident): bool
     {
         return @IPS_GetObjectIDByIdent($ident, $this->InstanceID) !== false;
@@ -1654,7 +1671,7 @@ class RoboHubGeraet extends IPSModule
         ['Reinigungsbuerste', 'ReinigungsbuersteRest', 'Cleaning brush'],
         ['Wartung', 'WartungRest', 'Robot maintenance'],
         // Neue Teile nur hinten anfügen: die Position ist der Wert der Variable „Verbrauchsteil zurücksetzen".
-        ['Waschwanne', 'WaschwanneRest', 'Wash tray (dock strainer)'],
+        ['Waschwanne', 'WaschwanneRest', 'Wash tray'],
     ];
 
     private function hookPfad(): string
@@ -1760,7 +1777,7 @@ class RoboHubGeraet extends IPSModule
     ];
 
     private const KACHEL_TEXTE = ['language code: en', 'charging', 'Currently not reachable', 'Display only — control not enabled for this page', 'Map', 'Station', 'Live · %s', 'Mow zone', 'Clean room', 'Mode as set', 'Suction level as set', 'Mowing %s', 'Cleaning %s', 'Mow %s', 'Clean %s', 'Schedules', 'Schedule off', 'Schedule on', 'on', 'off', 'Overview', 'Consumables', 'Reset %s', 'Yes, reset', 'No', 'Reset after replacing/cleaning', '%s more OK', 'All %s OK', 'less', 'As of %s', '%s sent …', 'sent', 'rejected', 'No connection to Symcon', 'Start', 'Pause', 'Locate', 'Room names in the map', 'Hide names', 'Show names', 'Enlarge map', 'Shrink map', 'Close', 'Settings', 'Details', 'Routines', 'Routine %s', 'Empty dustbin', 'Wash mop', 'Dry mop', 'Stop station task',
-        'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey'];
+        'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey', '%s washes'];
 
     /** Daten für Kachel und eigenständige Seite (JSON). */
     private function kachelDaten(bool $eigen, string $key, string $rueckmeldung = '', bool $mitTexten = true): string
@@ -1787,7 +1804,12 @@ class RoboHubGeraet extends IPSModule
                 continue;
             }
             $h = $this->wert($hIdent);
-            $teile[] = ['id' => $pIdent, 'name' => $name, 'prozent' => (int)$p, 'stunden' => $h === null ? null : round((float)$h, 1)];
+            $w = $this->wert($pIdent . 'Waeschen');
+            $teil = ['id' => $pIdent, 'name' => $name, 'prozent' => (int)$p, 'stunden' => $h === null ? null : round((float)$h, 1)];
+            if ($w !== null) {
+                $teil['waeschen'] = (int)$w;
+            }
+            $teile[] = $teil;
         }
 
         $hinweise = [];

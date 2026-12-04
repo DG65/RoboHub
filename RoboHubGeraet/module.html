@@ -443,7 +443,7 @@ function zeichnen() {
           ? ' <button class="mini ja" onclick="rueckfrage=\'\';senden(\'Zuruecksetzen\',\'' + t.id + '\',\'' + T('Reset %s', esc(t.name).replace(/'/g, '')) + '\')">' + T('Yes, reset') + '</button><button class="mini" onclick="rueckfrage=\'\';zeichnen()">' + T('No') + '</button>'
           : ' <button class="mini" title="' + T('Reset after replacing/cleaning') + '" onclick="rueckfrage=\'' + t.id + '\';zeichnen()">' + sym('rotate-left', '↺') + '</button>';
       }
-      r += '<div class="teil ' + k + '"><span>' + (k === 'rot' ? sym('triangle-exclamation', '⚠️') + ' ' : '') + esc(t.name) + '</span><span>' + t.prozent + ' %' + (t.stunden == null ? '' : ' · ' + (deutsch() ? String(t.stunden).replace('.', ',') : String(t.stunden)) + ' h') + aktion + '</span></div>';
+      r += '<div class="teil ' + k + '"><span>' + (k === 'rot' ? sym('triangle-exclamation', '⚠️') + ' ' : '') + esc(t.name) + '</span><span>' + t.prozent + ' %' + (t.stunden == null ? '' : ' · ' + (deutsch() ? String(t.stunden).replace('.', ',') : String(t.stunden)) + ' h') + (t.waeschen == null ? '' : ' · ' + T('%s washes', t.waeschen)) + aktion + '</span></div>';
     });
     var rest = teile.length - kritisch.length;
     if (!offen && rest > 0) { r += '<button class="mehr" onclick="alleTeile=true;zeichnen()">' + T(kritisch.length ? '%s more OK' : 'All %s OK', rest) + ' ›</button>'; }

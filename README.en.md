@@ -114,7 +114,7 @@ A variable is only created once your model actually delivers the value.
 - **Clean room** (vacuums) or **Mow zone** (mowers): selection of the rooms or mowing zones from the
   stored map, also several at once.
 - Error, battery, charging, cleaned area, cleaning time, consumables (main brush,
-  side brush, filter, mop/roller, sensors, wash tray and cleaning brush on Roborock docks,
+  side brush, filter, mop/roller, sensors, wash tray (plus mop washes left) and cleaning brush on Roborock docks,
   blades on mowers), station, clean/
   dirty water, dust bag, detergent, total statistics.
 - Suction level, water level, cleaning mode: directly switchable — since 0.44.0 also on the tile (section "Settings", e.g. mowing times and rain delay on Worx); plus the folding section "Details" with battery values, WLAN, totals and firmware.

@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.59.7' => [
+            '• Roborock: new variable "Wash tray: mop washes left" (count, like in the app), also shown in the tile. The wash tray is now simply called "Wash tray"; the previous default name is replaced, a name of your own stays.',
+        ],
         '0.59.6' => [
             '• Dreame/MOVA: product images whose file name contains spaces or special characters are now shown (e.g. Aqua 20 Ultra).',
         ],

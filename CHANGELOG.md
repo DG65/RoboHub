@@ -2,6 +2,16 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.59.7 (04.12.2026)
+
+- **Roborock Waschwanne als Anzahl** (Forum alsk1 144636/216, Zählweise bestätigt in /214): neues Feld
+  `WaschwanneWaeschen` „Waschwanne: verbleibende Moppwäschen“ (Integer, Pos. 67) = 150 − `strainer_work_times`;
+  `TEILE` im Roborock-Treiber hat ein viertes Element (Anzahl-Ident, nur Waschwanne). Reinigungsbürste bleibt ohne Anzahl,
+  bis die Zählweise bestätigt ist. Kachel: Verbrauchsteil trägt `waeschen` (nur wenn vorhanden), Anzeige „· n Wäschen“.
+- **Name „Waschwanne“** statt „Waschwanne (Sieb der Station)“ (en „Wash tray“). `ALTE_NAMEN` + `alterStandardname()`:
+  der frühere Standardname (de/en) wird ersetzt, auch bei unverändertem Wert; ein selbst vergebener Name bleibt.
+  2/2 Gegenproben.
+
 ## 0.59.6 (03.12.2026)
 
 - **Dreame-Produktbild mit Leer-/Sonderzeichen** (Forum mik 144995/26, Rohdaten aus 0.59.5): Aqua 20 Ultra (r501ua) führt

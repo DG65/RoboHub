@@ -176,13 +176,13 @@ PEM;
     // (roborock/const.py *_REPLACE_TIME). Die Stationsteile zählen keine Sekunden (STRAINER 150,
     // CLEANING_BRUSH 300) — dort nur Prozent, keine Reststunden. Nur Geräte mit Station melden sie.
     private const TEILE = [
-        'main_brush_work_time'      => ['Hauptbuerste', 1080000, true],
-        'side_brush_work_time'      => ['Seitenbuerste', 720000, true],
-        'filter_work_time'          => ['Filter', 540000, true],
-        'sensor_dirty_time'         => ['Sensoren', 108000, true],
-        'moproller_work_time'       => ['Mopp', 1080000, true],
-        'strainer_work_times'       => ['Waschwanne', 150, false],
-        'cleaning_brush_work_times' => ['Reinigungsbuerste', 300, false],
+        'main_brush_work_time'      => ['Hauptbuerste', 1080000, true, null],
+        'side_brush_work_time'      => ['Seitenbuerste', 720000, true, null],
+        'filter_work_time'          => ['Filter', 540000, true, null],
+        'sensor_dirty_time'         => ['Sensoren', 108000, true, null],
+        'moproller_work_time'       => ['Mopp', 1080000, true, null],
+        'strainer_work_times'       => ['Waschwanne', 150, false, 'WaschwanneWaeschen'],
+        'cleaning_brush_work_times' => ['Reinigungsbuerste', 300, false, null],
     ];
 
     // Saugstufen. Neuere Geräte nutzen 101–108, ältere 38–100
@@ -578,12 +578,14 @@ PEM;
             $optionen['Wassermenge'] = $liste;
         }
 
-        foreach (self::TEILE as $feld => [$ident, $max, $sekunden]) {
+        foreach (self::TEILE as $feld => [$ident, $max, $sekunden, $anzahlIdent]) {
             if (isset($p[$feld]) && is_numeric($p[$feld])) {
                 $rest = max(0, $max - (int)$p[$feld]);
                 $w[$ident] = (int)max(0, min(100, round($rest * 100 / $max)));
                 if ($sekunden) {
                     $w[$ident . 'Rest'] = (float)round($rest / 3600);
+                } elseif ($anzahlIdent !== null) {
+                    $w[$anzahlIdent] = $rest;
                 }
             }
         }

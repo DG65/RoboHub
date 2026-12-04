@@ -542,12 +542,26 @@ FakeRoborock::$antworten['get_consumable'][0] += ['strainer_work_times' => 75, '
 $rr->Aktualisieren();
 check('Stationsteile: Waschwanne 50 % (150), Reinigungsbürste 90 % (300), keine Reststunden', variable(4100, 'Waschwanne')['value'] === 50
     && variable(4100, 'Reinigungsbuerste')['value'] === 90 && variable(4100, 'WaschwanneRest') === null && variable(4100, 'ReinigungsbuersteRest') === null);
+check('Waschwanne: verbleibende Moppwäschen als Anzahl (150 − 75), Name kurz „Waschwanne" (Forum alsk1 144636/216)',
+    variable(4100, 'WaschwanneWaeschen')['value'] === 75 && variable(4100, 'WaschwanneWaeschen')['name'] === 'Waschwanne: verbleibende Moppwäschen'
+    && variable(4100, 'Waschwanne')['name'] === 'Waschwanne' && variable(4100, 'ReinigungsbuersteWaeschen') === null);
+$wwId = IPS_GetObjectIDByIdent('Waschwanne', 4100);
+IPS_SetName($wwId, 'Waschwanne (Sieb der Station)');
+$rr->Aktualisieren();
+$ww1 = IPS_GetName($wwId);
+IPS_SetName($wwId, 'Sieb unten');
+$rr->Aktualisieren();
+check('alter Standardname wird ersetzt (auch bei unverändertem Wert), eigener Name bleibt', $ww1 === 'Waschwanne' && IPS_GetName($wwId) === 'Sieb unten', $ww1);
+IPS_SetName($wwId, 'Waschwanne');
+$kdTeile = array_column(kachelJson($rr->GetVisualizationTile())['teile'] ?? [], null, 'id');
+check('Kachel zeigt bei der Waschwanne die verbleibenden Moppwäschen, keine Stunden', ($kdTeile['Waschwanne']['waeschen'] ?? null) === 75
+    && array_key_exists('stunden', $kdTeile['Waschwanne'] ?? []) && $kdTeile['Waschwanne']['stunden'] === null && !array_key_exists('waeschen', $kdTeile['Hauptbuerste'] ?? []), json_encode($kdTeile['Waschwanne'] ?? null));
 $rr->props['TeilVariable'] = true;
 $rr->ApplyChanges();
 $tv = variable(4100, 'TeilZuruecksetzen');
 $tvOpt = array_column((array)json_decode((string)($tv['pres']['OPTIONS'] ?? ''), true), 'Caption', 'Value');
 check('Option an: Variable „Verbrauchsteil zurücksetzen" mit den Teilen des Geräts, schaltbar', $tv !== null && $tv['action'] && $tv['name'] === 'Verbrauchsteil zurücksetzen'
-    && ($tvOpt[11] ?? '') === 'Waschwanne (Sieb der Station)' && ($tvOpt[1] ?? '') === 'Hauptbürste' && !isset($tvOpt[8]), json_encode($tvOpt, JSON_UNESCAPED_UNICODE));
+    && ($tvOpt[11] ?? '') === 'Waschwanne' && ($tvOpt[1] ?? '') === 'Hauptbürste' && !isset($tvOpt[8]), json_encode($tvOpt, JSON_UNESCAPED_UNICODE));
 FakeRoborock::$rpc = [];
 $rr->RequestAction('TeilZuruecksetzen', 11);
 check('Waschwanne über die Variable = reset_consumable strainer_work_times', (FakeRoborock::$rpc[0][0] ?? '') === 'reset_consumable' && FakeRoborock::$rpc[0][1] === ['strainer_work_times']);

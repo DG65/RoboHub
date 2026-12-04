@@ -112,7 +112,7 @@ Eine Variable entsteht erst, wenn dein Modell den Wert tatsächlich liefert.
 - **Raum reinigen** (Sauger) bzw. **Zone mähen** (Mäher): Auswahl der Räume bzw. Mähzonen aus der
   gespeicherten Karte, auch mehrere auf einmal.
 - Fehler, Akku, Lädt, gereinigte Fläche, Reinigungsdauer, Verbrauchsteile (Hauptbürste,
-  Seitenbürste, Filter, Mopp/Walze, Sensoren, bei Roborock mit Station Waschwanne und
+  Seitenbürste, Filter, Mopp/Walze, Sensoren, bei Roborock mit Station Waschwanne (dazu verbleibende Moppwäschen) und
   Reinigungsbürste, beim Mäher Messer), Station, Frisch-/
   Schmutzwasser, Staubbeutel, Reinigungsmittel, Gesamtstatistik.
 - Saugstufe, Wassermenge, Reinigungsmodus: direkt schaltbar — seit 0.44.0 auch in der Kachel (Abschnitt „Einstellungen“, z. B. Mähzeiten und Regenverzögerung beim Worx); dazu der aufklappbare Abschnitt „Details“ mit Akkuwerten, WLAN, Gesamtwerten und Firmware.
