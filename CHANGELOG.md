@@ -2,6 +2,17 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.60.0 (04.12.2026)
+
+- **Kurzansicht frei zusammenstellen** (PN mik 144995/28): `KurzBild` (Produktbild mit Zustandsmarke statt Symbol) und
+  `KurzRaeume` (Räume/Mähzonen als Knöpfe mit Modus, Saugstufe, Durchgängen und Start), beide aus. Raum-Block der vollen
+  Ansicht als `raeumeBlock(d, bedienbar, klein)` herausgezogen — eine Startlogik für beide Ansichten.
+- **Produktbild als Medienobjekt** (Forum alsk1 144636/216): `BildMedium` → Medienobjekt Ident `ProduktBild` (Pos. 91),
+  Quelle wie die Kachel (`kachelBild()`: eigenes Bild vor Herstellerbild). Download per `Sys_GetURLContentEx` (live auf
+  Privat geprüft: Aqua-20-Bild 231 817 Bytes PNG), nur bei neuer Adresse oder fehlendem Objekt (`BildMediumQuelle`),
+  Format am Dateikopf (PNG/JPEG/GIF/WebP, max. 5 MB), Fehlschlag → Abruf erst nach 1 h erneut. Ausschalten entfernt es.
+  Prüfstand-Regel „kein Sys_GetURLContentEx“ auf genau diese eine Stelle gelockert. 2/2 Gegenproben.
+
 ## 0.59.7 (04.12.2026)
 
 - **Roborock Waschwanne als Anzahl** (Forum alsk1 144636/216, Zählweise bestätigt in /214): neues Feld

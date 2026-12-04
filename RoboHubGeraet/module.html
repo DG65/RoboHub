@@ -68,7 +68,7 @@ button:disabled{opacity:.45;cursor:default}
 .mini.aus{background:transparent;color:var(--fg2)}
 .mehr{background:none;border:none;color:var(--blau);padding:.4em 0;font-size:.88em}
 .kurz{display:flex;flex-direction:column;gap:.55em;margin-top:.2em}
-.kurz .status{gap:.7em}.kurz .sym{width:2.6em;height:2.6em}.kurz .sym span{font-size:1.5em}
+.kurz .status{gap:.7em}.kurz .geraet{width:3.6em;height:3.6em;border-radius:.8em}.kurz .block{margin:0}.kurz .chip{font-size:.85em;padding:.3em .75em}.kurz .los{margin-top:.45em}.kurz .sym{width:2.6em;height:2.6em}.kurz .sym span{font-size:1.5em}
 .kurz .titel b{font-size:1.15em}.kurz .akku{margin:0}
 .kurzknoepfe{display:flex;gap:.45em}.kurzknoepfe button{flex:1;padding:.5em .2em;font-size:1.05em}
 .kurz .hinweis{margin-top:0;padding:.4em .65em;font-size:.82em}.kurz .meldung{margin-top:0;font-size:.78em}
@@ -257,12 +257,18 @@ function umfrageHtml(klein) {
 }
 
 function kurzZeichnen(d, z, symbol, akkuFarbe, bedienbar) {
-  var h = '<div class="kurz"><div class="status"><div class="sym" style="' + farbe(z[1]) + '"><span>' + symbol + '</span></div>'
+  // Produktbild nur auf Wunsch (Formular „Kurzansicht: Produktbild“), sonst das Zustandssymbol wie bisher.
+  var kopf = d.kurzBild && d.bild && !bildFehlt
+    ? '<div class="geraet" style="border-color:var(--' + z[1] + ')"><img src="' + esc(d.bild) + '" alt="" onerror="bildFehlt=true;zeichnen()"><div class="marke" style="' + farbe(z[1]) + '">' + symbol + '</div></div>'
+    : '<div class="sym" style="' + farbe(z[1]) + '"><span>' + symbol + '</span></div>';
+  var h = '<div class="kurz"><div class="status">' + kopf
     + '<div class="titel"><b>' + esc(d.zustandText) + '</b>' + (d.unterzeile ? '<span>' + esc(d.unterzeile) + '</span>' : '') + '</div></div>';
   h += '<div class="akku"><div class="balken"><i style="width:' + (d.akku || 0) + '%;background:var(--' + akkuFarbe + ')"></i></div>'
     + '<b>' + (d.akku == null ? '–' : d.akku + ' %') + '</b><span>' + (d.laedt ? sym('bolt', '⚡') : sym('battery-full', '🔋')) + '</span></div>';
   if (d.fehler) { h += '<div class="hinweis" style="' + farbe('rot') + '">' + sym('triangle-exclamation', '⚠️') + ' ' + esc(d.fehler) + '</div>'; }
   else if (!d.erreichbar) { h += '<div class="hinweis" style="' + farbe('grau') + '">' + sym('wifi-slash', '📡') + ' ' + T('Currently not reachable') + '</div>'; }
+  // Räume mit Modus/Saugstufe und Start (Formular „Kurzansicht: Räume“, Forum mik 144995/28).
+  if (d.kurzRaeume) { h += raeumeBlock(d, bedienbar, true).html; }
   if (bedienbar && d.kurzBefehle !== false) {
     // Start bzw. Pause (je nach Zustand), Station, Orten — nur Symbole, der Name steht im Tooltip.
     var haupt = d.hauptknopf === 2 ? 2 : 1;
@@ -277,6 +283,39 @@ function kurzZeichnen(d, z, symbol, akkuFarbe, bedienbar) {
   }
   if (rueck) { h += '<div class="meldung">' + textSym(rueck) + '</div>'; }
   return h + umfrageHtml(true) + '</div>';
+}
+
+// Räume als Knöpfe + Wahl + Start (volle Ansicht und – mit KurzRaeume – Kurzansicht, Forum mik 144995/28).
+function raeumeBlock(d, bedienbar, klein) {
+  var r = '', startTeil = '', zr = klein || zeigt('raeume');
+  // Räume ausgeblendet: keine Knöpfe, aber in der Karte gewählte Räume lassen sich weiter starten.
+  if (bedienbar && (d.raeume || []).length && (zr || gewaehlt.length)) {
+    r += '<div class="block">' + (zr && !klein ? '<p class="abschnitt">' + T(d.klasse === 'maeher' ? 'Mow zone' : 'Clean room') + '</p>' : '') + '<div class="chips">';
+    if (zr) { d.raeume.forEach(function (x) { r += '<button class="chip' + (gewaehlt.indexOf(x.id) >= 0 ? ' an' : '') + '"' + (x.info ? ' title="' + esc(x.info) + '"' : '') + ' onclick="raumWaehlen(' + x.id + ')">' + esc(x.name) + '</button>'; }); }
+    // Einstellungen der gewählten Räume (aus der App) unter den Knöpfen — so sieht man vor dem Start, was passiert.
+    d.raeume.filter(function (x) { return gewaehlt.indexOf(x.id) >= 0 && x.info; }).forEach(function (x) {
+      r += '<div class="raumeinst">' + esc(x.name) + ': ' + esc(x.info) + '</div>';
+    });
+    r += '</div>';
+    if (gewaehlt.length) {
+      var namen = d.raeume.filter(function (x) { return gewaehlt.indexOf(x.id) >= 0; }).map(function (x) { return x.name; }).join(', ');
+      var wert = gewaehlt.join(',');
+      if (d.klasse !== 'maeher') {
+        var wahl = d.startWahl || {};
+        var oModus = [[-1, T('Mode as set')]].concat(wahl.modus || []), oSaug = [[-1, T('Suction level as set')]].concat(wahl.saug || []), oDurch = [[-1, '1×'], [2, '2×'], [3, '3×']];
+        startTeil += '<div class="startzeile">'
+          + ((wahl.modus || []).length ? auswahl('startModus', startModus, oModus) : '')
+          + ((wahl.saug || []).length ? auswahl('startSaug', startSaug, oSaug) : '')
+          + auswahl('startDurch', startDurch, oDurch) + '</div>'
+          + wahlListe('startModus', startModus, oModus) + wahlListe('startSaug', startSaug, oSaug) + wahlListe('startDurch', startDurch, oDurch);
+        wert += '|' + startModus + '|' + startSaug + '|' + startDurch;
+      }
+      startTeil += '<button class="start los" onclick="senden(\'Raeume\',\'' + wert + '\',\'' + T(d.klasse === 'maeher' ? 'Mowing %s' : 'Cleaning %s', esc(namen).replace(/'/g, '')) + '\');gewaehlt=[];">' + sym('play', '▶️') + ' ' + T(d.klasse === 'maeher' ? 'Mow %s' : 'Clean %s', esc(namen)) + '</button>';
+      r += startTeil;
+    }
+    r += '</div>';
+  }
+  return {html: r, start: startTeil};
 }
 
 function karteGross(an) { grossKarte = an; zeichnen(); }
@@ -356,34 +395,7 @@ function zeichnen() {
     kt += '</div>';
   }
 
-  var r = '', startTeil = '';
-  // Räume ausgeblendet: keine Knöpfe, aber in der Karte gewählte Räume lassen sich weiter starten.
-  if (bedienbar && (d.raeume || []).length && (zeigt('raeume') || gewaehlt.length)) {
-    r += '<div class="block">' + (zeigt('raeume') ? '<p class="abschnitt">' + T(d.klasse === 'maeher' ? 'Mow zone' : 'Clean room') + '</p>' : '') + '<div class="chips">';
-    if (zeigt('raeume')) { d.raeume.forEach(function (x) { r += '<button class="chip' + (gewaehlt.indexOf(x.id) >= 0 ? ' an' : '') + '"' + (x.info ? ' title="' + esc(x.info) + '"' : '') + ' onclick="raumWaehlen(' + x.id + ')">' + esc(x.name) + '</button>'; }); }
-    // Einstellungen der gewählten Räume (aus der App) unter den Knöpfen — so sieht man vor dem Start, was passiert.
-    d.raeume.filter(function (x) { return gewaehlt.indexOf(x.id) >= 0 && x.info; }).forEach(function (x) {
-      r += '<div class="raumeinst">' + esc(x.name) + ': ' + esc(x.info) + '</div>';
-    });
-    r += '</div>';
-    if (gewaehlt.length) {
-      var namen = d.raeume.filter(function (x) { return gewaehlt.indexOf(x.id) >= 0; }).map(function (x) { return x.name; }).join(', ');
-      var wert = gewaehlt.join(',');
-      if (d.klasse !== 'maeher') {
-        var wahl = d.startWahl || {};
-        var oModus = [[-1, T('Mode as set')]].concat(wahl.modus || []), oSaug = [[-1, T('Suction level as set')]].concat(wahl.saug || []), oDurch = [[-1, '1×'], [2, '2×'], [3, '3×']];
-        startTeil += '<div class="startzeile">'
-          + ((wahl.modus || []).length ? auswahl('startModus', startModus, oModus) : '')
-          + ((wahl.saug || []).length ? auswahl('startSaug', startSaug, oSaug) : '')
-          + auswahl('startDurch', startDurch, oDurch) + '</div>'
-          + wahlListe('startModus', startModus, oModus) + wahlListe('startSaug', startSaug, oSaug) + wahlListe('startDurch', startDurch, oDurch);
-        wert += '|' + startModus + '|' + startSaug + '|' + startDurch;
-      }
-      startTeil += '<button class="start los" onclick="senden(\'Raeume\',\'' + wert + '\',\'' + T(d.klasse === 'maeher' ? 'Mowing %s' : 'Cleaning %s', esc(namen).replace(/'/g, '')) + '\');gewaehlt=[];">' + sym('play', '▶️') + ' ' + T(d.klasse === 'maeher' ? 'Mow %s' : 'Clean %s', esc(namen)) + '</button>';
-      r += startTeil;
-    }
-    r += '</div>';
-  }
+  var rb = raeumeBlock(d, bedienbar, false), r = rb.html, startTeil = rb.start;
   var stationsKnoepfe = bedienbar && d.befehle ? STATIONSBEFEHLE.filter(function (b) { return d.befehle.indexOf(b[0]) >= 0; }) : [];
   if (stationsKnoepfe.length && zeigt('station')) {
     r += '<div class="block"><p class="abschnitt">' + T('Station') + '</p><div class="chips">';

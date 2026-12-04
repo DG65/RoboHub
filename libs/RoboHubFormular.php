@@ -26,6 +26,10 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.60.0' => [
+            '• Robot, short view of the tile: on request with the product image and with the rooms or mowing zones as buttons, including mode, suction level and start — switches under "Tile and IPSView".',
+            '• Robot: new switch "Also provide the product image as a media object" — e.g. for an image element in IPSView.',
+        ],
         '0.59.7' => [
             '• Roborock: new variable "Wash tray: mop washes left" (count, like in the app), also shown in the tile. The wash tray is now simply called "Wash tray"; the previous default name is replaced, a name of your own stays.',
         ],

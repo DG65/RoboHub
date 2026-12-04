@@ -85,6 +85,11 @@ class RoboHubGeraet extends IPSModule
         $this->RegisterPropertyString('EigenesBild', '');
         $this->RegisterPropertyInteger('KachelAnsicht', 0);   // 0 automatisch nach Größe, 1 immer vollständig, 2 immer kurz
         $this->RegisterPropertyBoolean('KurzBefehle', true);
+        // 0.60.0 (PN mik 144995/28): Kurzansicht mit Produktbild und Räumen; (Forum alsk1 144636/216) Produktbild als Medienobjekt.
+        $this->RegisterPropertyBoolean('KurzBild', false);
+        $this->RegisterPropertyBoolean('KurzRaeume', false);
+        $this->RegisterPropertyBoolean('BildMedium', false);
+        $this->RegisterAttributeString('BildMediumQuelle', '');
         foreach (self::KACHEL_ABSCHNITTE as $prop => $teil) {
             $this->RegisterPropertyBoolean($prop, true);
         }
@@ -118,6 +123,7 @@ class RoboHubGeraet extends IPSModule
         $this->RegisterTimer('Kachel', 0, 'IPS_RequestAction($_IPS[\'TARGET\'], \'KachelNach\', 0);');
         // Kartenbild gesammelt neu zeichnen (Echtzeit-Positionen kommen im Sekundentakt).
         $this->RegisterTimer('KarteBild', 0, 'IPS_RequestAction($_IPS[\'TARGET\'], \'KarteBild\', 0);');
+        $this->RegisterTimer('ProduktBild', 0, 'IPS_RequestAction($_IPS[\'TARGET\'], \'ProduktBild\', 0);');
     }
 
     public function ApplyChanges()
@@ -170,6 +176,7 @@ class RoboHubGeraet extends IPSModule
         // sonst bliebe er bis zum nächsten Live-Rahmen des Roboters im alten Wortlaut stehen.
         $this->raumEinstellungenVariable();
         $this->kartenBildPlanen();
+        $this->produktBildPlanen(true);
         $this->teilVariable();
         // Teppich-Option geändert → Karte beim nächsten Abruf neu holen (das Bild entsteht im Konto).
         if ($this->ReadPropertyBoolean('KarteTeppich') !== $this->ReadAttributeBoolean('TeppichGeladen')) {
@@ -200,6 +207,10 @@ class RoboHubGeraet extends IPSModule
             case 'KarteBild':
                 $this->SetTimerInterval('KarteBild', 0);
                 $this->kartenBildSchreiben();
+                return;
+            case 'ProduktBild':
+                $this->SetTimerInterval('ProduktBild', 0);
+                $this->produktBildSchreiben();
                 return;
             case 'KachelNach':
                 $this->SetTimerInterval('Kachel', 0);
@@ -1033,6 +1044,96 @@ class RoboHubGeraet extends IPSModule
         }
     }
 
+    /**
+     * Option BildMedium: Produktbild (eigenes Bild vor Herstellerbild, wie in der Kachel) als Medienobjekt „Produktbild"
+     * (Ident ProduktBild) unter dem Roboter — für IPSView-Bildelemente (Forum alsk1 144636/216). Neu laden nur, wenn sich
+     * die Adresse ändert oder das Objekt fehlt; nach einem Fehlschlag frühestens nach einer Stunde wieder (Abruf ruft das
+     * bei jedem Datensatz auf). Ausgeschaltet → eigenes Objekt entfernen. $sofort: nach Formular-Änderung gleich versuchen.
+     */
+    private function produktBildPlanen(bool $sofort): void
+    {
+        $mid = @IPS_GetObjectIDByIdent('ProduktBild', $this->InstanceID);
+        $da = $mid !== false && IPS_MediaExists((int)$mid);
+        if (!$this->ReadPropertyBoolean('BildMedium')) {
+            $this->SetTimerInterval('ProduktBild', 0);
+            if ($da) {
+                IPS_DeleteMedia((int)$mid, true);
+            }
+            if ($this->ReadAttributeString('BildMediumQuelle') !== '') {
+                $this->WriteAttributeString('BildMediumQuelle', '');
+            }
+            return;
+        }
+        $url = $this->kachelBild();
+        if ($url === '' || ($da && $url === $this->ReadAttributeString('BildMediumQuelle'))) {
+            return;
+        }
+        if ($sofort) {
+            $this->SetBuffer('ProduktBildFehler', '');
+        } elseif (time() - (int)$this->GetBuffer('ProduktBildFehler') < 3600) {
+            return;
+        }
+        if ($this->GetTimerInterval('ProduktBild') === 0) {
+            $this->SetTimerInterval('ProduktBild', 1000);
+        }
+    }
+
+    /** Erkannte Bildformate (Dateikopf) → Dateiendung; anderes (z. B. eine HTML-Fehlerseite) wird nicht übernommen. */
+    public static function bildEndung(string $daten): ?string
+    {
+        if (strncmp($daten, "\x89PNG\r\n\x1a\n", 8) === 0) {
+            return 'png';
+        }
+        if (strncmp($daten, "\xFF\xD8\xFF", 3) === 0) {
+            return 'jpg';
+        }
+        if (strncmp($daten, 'GIF87a', 6) === 0 || strncmp($daten, 'GIF89a', 6) === 0) {
+            return 'gif';
+        }
+        if (strncmp($daten, 'RIFF', 4) === 0 && substr($daten, 8, 4) === 'WEBP') {
+            return 'webp';
+        }
+        return null;
+    }
+
+    private const BILD_MAX_BYTES = 5 * 1024 * 1024;
+
+    private function produktBildSchreiben(): void
+    {
+        if (!$this->ReadPropertyBoolean('BildMedium')) {
+            return;
+        }
+        $url = $this->kachelBild();
+        if ($url === '') {
+            return;
+        }
+        $daten = @Sys_GetURLContentEx($url, ['Timeout' => 10000]);
+        $endung = is_string($daten) && strlen($daten) <= self::BILD_MAX_BYTES ? self::bildEndung($daten) : null;
+        if ($endung === null) {
+            $this->SetBuffer('ProduktBildFehler', (string)time());
+            $this->SendDebug('Produktbild', 'nicht geladen (' . (is_string($daten) ? strlen($daten) . ' Bytes, kein Bild oder zu groß' : 'keine Antwort') . '): ' . $url, 0);
+            return;
+        }
+        $datei = 'media/robohub-bild-' . $this->InstanceID . '.' . $endung;
+        $mid = @IPS_GetObjectIDByIdent('ProduktBild', $this->InstanceID);
+        if ($mid === false || !IPS_MediaExists((int)$mid)) {
+            $mid = IPS_CreateMedia(MEDIATYPE_IMAGE);
+            IPS_SetParent($mid, $this->InstanceID);
+            IPS_SetIdent($mid, 'ProduktBild');
+            IPS_SetName($mid, RoboHubText::t('Product image'));
+            IPS_SetPosition($mid, 91);
+            IPS_SetMediaCached($mid, true);
+            IPS_SetMediaFile($mid, $datei, false);
+            $this->SendDebug('Produktbild', 'Medienobjekt ' . $mid . ' angelegt', 0);
+        } elseif ((string)(IPS_GetMedia((int)$mid)['MediaFile'] ?? '') !== $datei) {
+            IPS_SetMediaFile((int)$mid, $datei, false);   // anderes Format (z. B. eigenes JPEG statt Hersteller-PNG)
+        }
+        IPS_SetMediaContent((int)$mid, base64_encode($daten));
+        $this->WriteAttributeString('BildMediumQuelle', $url);
+        $this->SetBuffer('ProduktBildFehler', '');
+        $this->SendDebug('Produktbild', strlen($daten) . ' Bytes (' . $endung . ') aus ' . $url, 0);
+    }
+
     /** Karte als PNG ins eigene Medienobjekt „Karte" (Ident KarteBild) schreiben. */
     private function kartenBildSchreiben(): void
     {
@@ -1177,6 +1278,7 @@ class RoboHubGeraet extends IPSModule
         if (isset($daten['bild']) && (string)$daten['bild'] !== $this->ReadAttributeString('Bild')) {
             $this->WriteAttributeString('Bild', (string)$daten['bild']);
         }
+        $this->produktBildPlanen(false);
         if (array_key_exists('Zustand', $werte) && $werte['Zustand'] !== null) {
             $this->SetValue('Zustand', (int)$werte['Zustand']);
         }
@@ -1906,6 +2008,8 @@ class RoboHubGeraet extends IPSModule
             'ansicht'     => $this->ReadPropertyInteger('KachelAnsicht'),
             'umfrage'     => self::robohubUmfrage(),
             'kurzBefehle' => $this->ReadPropertyBoolean('KurzBefehle'),
+            'kurzBild'    => $this->ReadPropertyBoolean('KurzBild'),
+            'kurzRaeume'  => $this->ReadPropertyBoolean('KurzRaeume'),
             'zeigen'      => array_combine(array_values(self::KACHEL_ABSCHNITTE), array_map(function (string $p): bool { return $this->ReadPropertyBoolean($p); }, array_keys(self::KACHEL_ABSCHNITTE))),
             // Hervorgehobener Knopf: der, der gerade naheliegt (bei Fehlern keiner).
             'befehle'     => $this->bekannteBefehle(),
@@ -2053,6 +2157,8 @@ class RoboHubGeraet extends IPSModule
                 ['type' => 'Label', 'caption' => 'Symcon does not tell a tile whether the visualization is set to light or dark. If the text is hard to read, set "Light" or "Dark" here.'],
                 ['type' => 'ValidationTextBox', 'name' => 'EigenesBild', 'caption' => 'Own product image (address of an image, optional)', 'width' => '600px'],
                 ['type' => 'Label', 'caption' => 'Replaces the vendor\'s product image in the tile and on the IPSView page, e.g. when the vendor provides none for your model. Enter an image address starting with https:// — the image is loaded from there by the displaying device.'],
+                ['type' => 'CheckBox', 'name' => 'BildMedium', 'caption' => 'Also provide the product image as a media object'],
+                ['type' => 'Label', 'name' => 'BildMediumHint', 'caption' => 'Creates the media object "Product image" below this robot (the own image if entered, otherwise the vendor\'s), e.g. for an image element in IPSView. Symcon downloads it once and again only when the address changes; switching off removes it again.'],
                 ['type' => 'Select', 'name' => 'Symbole', 'caption' => 'Icons in the tile', 'options' => [
                     ['caption' => 'Symcon icons (like the rest of the visualization)', 'value' => 0],
                     ['caption' => 'Emojis (colourful characters of the device)', 'value' => 1],
@@ -2063,8 +2169,10 @@ class RoboHubGeraet extends IPSModule
                     ['caption' => 'Always complete', 'value' => 1],
                     ['caption' => 'Always short (symbol, state, battery)', 'value' => 2],
                 ]],
-                ['type' => 'Label', 'caption' => 'The short view shows only the symbol, state and battery — for a small tile on the main page. For the complete view, use a larger tile, e.g. on a page of its own; maximizing (the two arrows at the top right) shows Symcon\'s list of the instance\'s variables instead.'],
+                ['type' => 'Label', 'caption' => 'The short view shows the symbol, state, battery and errors — plus what you switch on below. For a small tile on the main page. For the complete view, use a larger tile, e.g. on a page of its own; maximizing (the two arrows at the top right) shows Symcon\'s list of the instance\'s variables instead.'],
                 ['type' => 'CheckBox', 'name' => 'KurzBefehle', 'caption' => 'Short view: show the commands (Start/Pause, Station, Locate)'],
+                ['type' => 'CheckBox', 'name' => 'KurzBild', 'caption' => 'Short view: product image instead of the state symbol'],
+                ['type' => 'CheckBox', 'name' => 'KurzRaeume', 'caption' => 'Short view: rooms or mowing zones as buttons (with mode, suction level and start)'],
                 ['type' => 'Label', 'caption' => 'Show in the complete view:'],
                 ['type' => 'CheckBox', 'name' => 'KarteZeigen', 'caption' => 'Show map image (rooms or mowing zones to tap)'],
                 ['type' => 'CheckBox', 'name' => 'KachelRaeume', 'caption' => 'Rooms or mowing zones as buttons'],

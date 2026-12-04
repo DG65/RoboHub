@@ -52,6 +52,11 @@ function IPS_SetPosition(int $id, int $p): bool { $GLOBALS['OBJ'][$id]['pos'] = 
 function IPS_SetMediaCached(int $id, bool $c): bool { $GLOBALS['OBJ'][$id]['cached'] = $c; return true; }
 function IPS_SetMediaFile(int $id, string $f, bool $muss): bool { $GLOBALS['OBJ'][$id]['datei'] = $f; return true; }
 function IPS_SetMediaContent(int $id, string $b64): bool { $GLOBALS['OBJ'][$id]['inhalt'] = $b64; return true; }
+function IPS_GetMedia(int $id): array { return ['MediaFile' => $GLOBALS['OBJ'][$id]['datei'] ?? '']; }
+// Produktbild als Medienobjekt (0.60.0): Antwort je Adresse, Aufrufe werden mitgeschrieben.
+$GLOBALS['URL_ANTWORT'] = [];
+$GLOBALS['URL_ABRUFE'] = [];
+function Sys_GetURLContentEx(string $url, array $opt) { $GLOBALS['URL_ABRUFE'][] = $url; return $GLOBALS['URL_ANTWORT'][$url] ?? false; }
 function IPS_SemaphoreLeave(string $n): bool { return true; }
 const KL_MESSAGE = 10201;
 const KL_WARNING = 10204;
@@ -1785,6 +1790,61 @@ check('… zweites Zeichnen nutzt dasselbe Objekt', IPS_GetObjectIDByIdent('Kart
 $geraet->props['KarteMedium'] = false;
 $geraet->ApplyChanges();
 check('… ausgeschaltet: eigenes Bildobjekt wieder entfernt', $medium() === null);
+// 0.60.0 (Forum alsk1 144636/216): Produktbild als Medienobjekt.
+$pbObj = function () use ($geraet) { $id = IPS_GetObjectIDByIdent('ProduktBild', $geraet->InstanceID); return $id === false ? null : $GLOBALS['OBJ'][$id]; };
+$pbPlanen = new ReflectionMethod('RoboHubGeraet', 'produktBildPlanen');
+$pbHersteller = $geraet->ReadAttributeString('Bild');
+$pbPng = "\x89PNG\r\n\x1a\n" . str_repeat('p', 40);
+$pbJpg = "\xFF\xD8\xFF\xE0" . str_repeat('j', 40);
+$GLOBALS['URL_ANTWORT'] = [$pbHersteller => $pbPng, 'https://example.org/eigen.jpg' => $pbJpg, 'https://example.org/kaputt.png' => '<html>404</html>'];
+$GLOBALS['URL_ABRUFE'] = [];
+$geraet->ApplyChanges();
+check('Produktbild als Medium: standardmäßig aus, kein Objekt, kein Takt, kein Download', $pbHersteller !== '' && $pbObj() === null && ($geraet->timers['ProduktBild'] ?? 0) === 0 && $GLOBALS['URL_ABRUFE'] === []);
+$geraet->props['BildMedium'] = true;
+$geraet->ApplyChanges();
+$pbTakt = $geraet->timers['ProduktBild'] ?? 0;
+$geraet->RequestAction('ProduktBild', 0);
+$pb = $pbObj();
+check('… eingeschaltet: Takt 1 s, dann Herstellerbild als PNG-Medienobjekt unter dem Roboter', $pbTakt === 1000 && ($geraet->timers['ProduktBild'] ?? -1) === 0
+    && $pb !== null && $pb['media'] === MEDIATYPE_IMAGE && $pb['parent'] === $geraet->InstanceID && base64_decode((string)$pb['inhalt']) === $pbPng
+    && str_ends_with((string)$pb['datei'], '.png') && $GLOBALS['URL_ABRUFE'] === [$pbHersteller], json_encode([$pbTakt, $GLOBALS['URL_ABRUFE'], $pb['datei'] ?? null]));
+$pbPlanen->invoke($geraet, false);
+$geraet->ApplyChanges();
+check('… gleiche Adresse: kein neuer Download (Abruf und Formular)', ($geraet->timers['ProduktBild'] ?? 0) === 0);
+$pbId = IPS_GetObjectIDByIdent('ProduktBild', $geraet->InstanceID);
+$geraet->props['EigenesBild'] = 'https://example.org/eigen.jpg';
+$geraet->ApplyChanges();
+$geraet->RequestAction('ProduktBild', 0);
+check('… eigenes Bild hat Vorrang, gleiches Objekt, Datei wird .jpg', IPS_GetObjectIDByIdent('ProduktBild', $geraet->InstanceID) === $pbId
+    && base64_decode((string)$pbObj()['inhalt']) === $pbJpg && str_ends_with((string)$pbObj()['datei'], '.jpg'), (string)($pbObj()['datei'] ?? ''));
+$geraet->props['EigenesBild'] = 'https://example.org/kaputt.png';
+$geraet->ApplyChanges();
+$geraet->RequestAction('ProduktBild', 0);
+$pbNachFehler = $pbObj();
+$pbPlanen->invoke($geraet, false);
+$pbSperre = $geraet->timers['ProduktBild'] ?? 0;
+$pbPlanen->invoke($geraet, true);
+check('… keine Bilddaten (HTML-Fehlerseite): altes Bild bleibt, Abruf versucht es erst nach 1 h, Formular sofort',
+    base64_decode((string)$pbNachFehler['inhalt']) === $pbJpg && $pbSperre === 0 && ($geraet->timers['ProduktBild'] ?? 0) === 1000);
+check('… Bildformat am Dateikopf erkannt (PNG/JPEG/GIF/WebP, sonst nichts)', RoboHubGeraet::bildEndung($pbPng) === 'png' && RoboHubGeraet::bildEndung($pbJpg) === 'jpg'
+    && RoboHubGeraet::bildEndung('GIF89a...') === 'gif' && RoboHubGeraet::bildEndung('RIFF0000WEBPVP8 ') === 'webp' && RoboHubGeraet::bildEndung('<svg') === null && RoboHubGeraet::bildEndung('') === null);
+$geraet->props['EigenesBild'] = '';
+$geraet->props['BildMedium'] = false;
+$geraet->ApplyChanges();
+check('… ausgeschaltet: Produktbild-Objekt entfernt, Takt aus', $pbObj() === null && ($geraet->timers['ProduktBild'] ?? 0) === 0);
+// 0.60.0 (PN mik 144995/28): Kurzansicht mit Produktbild und Räumen.
+$kk = kachelJson($geraet->GetVisualizationTile());
+$geraet->props['KurzBild'] = true;
+$geraet->props['KurzRaeume'] = true;
+$kk2 = kachelJson($geraet->GetVisualizationTile());
+$geraet->props['KurzBild'] = false;
+$geraet->props['KurzRaeume'] = false;
+$kurzHtml = (string)file_get_contents(dirname(__DIR__) . '/RoboHubGeraet/module.html');
+check('Kurzansicht: Produktbild und Räume standardmäßig aus, Schalter kommen in der Kachel an',
+    $kk['kurzBild'] === false && $kk['kurzRaeume'] === false && $kk2['kurzBild'] === true && $kk2['kurzRaeume'] === true);
+check('… Kurzansicht nutzt denselben Raum-Block wie die volle Ansicht (eine Startlogik)',
+    strpos($kurzHtml, 'if (d.kurzRaeume) { h += raeumeBlock(d, bedienbar, true).html; }') !== false && strpos($kurzHtml, 'raeumeBlock(d, bedienbar, false)') !== false
+    && strpos($kurzHtml, 'd.kurzBild && d.bild && !bildFehlt') !== false);
 // Forum alsk1 144636/134: Roboterposition als Variablen (Meter ab der oberen linken Bildecke, Blickrichtung).
 $kAlt = $geraet->ReadAttributeString('Karte');
 $geraet->WriteAttributeString('Karte', json_encode(['bild' => 'x', 'roboter' => ['x' => 25.0, 'y' => 50.0, 'winkel' => -90],
@@ -2229,7 +2289,9 @@ check('ColorValue/ColorActive nur in der Wertanzeige (presAnzeige), nie in Aufz�
     && preg_match("/function presAnzeige[^}]*'ColorActive' => false, 'ColorValue' => -1/s", $quelltext) === 1);
 check('Zustand: Wertanzeige mit Intervallen (Konstante je Wert), keine OPTIONS — Symcon-Doku: OPTIONS nur Boolean/String', isset(variable(2100, 'Zustand')['pres']['INTERVALS'])
     && !isset(variable(2100, 'Zustand')['pres']['OPTIONS']) && variable(2100, 'Zustand')['pres']['INTERVALS_ACTIVE'] === true);
-check('kein Sys_GetURLContentEx (kann kein POST)', !preg_match('/Sys_GetURLContentEx\s*\(/', $quelltext));
+// Ausnahme 0.60.0: einmal im Roboter für den GET-Download des Produktbilds (kein Cloud-Aufruf).
+check('Sys_GetURLContentEx nur für das Produktbild (kann kein POST — Cloud-Aufrufe nie darüber)', preg_match_all('/Sys_GetURLContentEx\s*\(/', $quelltext) === 1
+    && strpos($quelltext, "\$daten = @Sys_GetURLContentEx(\$url, ['Timeout' => 10000]);") !== false);
 check('keine Mojibake-Umlaute', strpos($quelltext, 'Ã') === false);
 check('Kontakt-E-Mail nur im Lizenz-Panel (einmal)', substr_count($quelltext, 'dietmar@gureth.eu') === 1);
 

@@ -125,7 +125,9 @@
 - **Korrektur (PN mik #21, 03.12.2026):** Maximieren zeigt bei Modul-Kacheln NICHT die große Kachel, sondern die
   Variablenliste der Instanz. Formulartext und README seit 0.59.4 berichtigt.
 - **Eigenes Produktbild (0.59.4, mik #21):** `EigenesBild` (http(s)-Adresse) vor dem Herstellerbild (`kachelBild()`).
-  Offen: warum Dreame für den Aqua 20 Ultra kein Bild liefert (Modellkennung + Rohdaten erbeten).
+  Aqua 20 Ultra: Dateiname mit Leerzeichen/CJK → seit 0.59.6 prozentkodiert (mik bestätigt #28).
+- **0.60.0:** Kurzansicht mit `KurzBild`/`KurzRaeume` (mik #28, `raeumeBlock()` für beide Ansichten) und Produktbild als
+  Medienobjekt `ProduktBild` (`BildMedium`, alsk1 144636/216) — einziger `Sys_GetURLContentEx`-Aufruf im Modul (GET).
 
 ## Kachel und IPSView (0.3.0)
 
