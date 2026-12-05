@@ -2425,16 +2425,26 @@ PEM;
         $did = (string)$geraet['id'];
         $erg = ['modell' => (string)($geraet['modell'] ?? ''), 'region' => (string)($buendel['region'] ?? '')];
         try {
-            $eintrag = null;
+            // Wie Tasshack get_device_info: Einzelabfrage device/info, Feld property → iotId. Die Geräteliste (listV2) trägt in
+            // property bei Barny II nur lwt/mac (live 05.12.2026) — sie bleibt nur Rückfall.
+            $info = $this->api($buendel, '/dreame-user-iot/iotuserbind/device/info', ['did' => $did])['data'] ?? null;
+            $quellen = ['info' => is_array($info) ? ($info['property'] ?? null) : null];
             foreach ($this->geraeteRoh($buendel) as $r) {
                 if ((string)($r['did'] ?? '') === $did) {
-                    $eintrag = $r;
+                    $quellen['liste'] = $r['property'] ?? null;
                 }
             }
-            $prop = is_string($eintrag['property'] ?? null) ? json_decode($eintrag['property'], true) : ($eintrag['property'] ?? null);
-            $iot = is_array($prop) ? (string)($prop['iotId'] ?? '') : '';
+            $iot = '';
+            foreach ($quellen as $name => $roh) {
+                $prop = is_string($roh) && $roh !== '' ? json_decode($roh, true) : $roh;
+                $erg['1_felder_' . $name] = is_array($prop) ? array_keys($prop) : gettype($roh);
+                if ($iot === '' && is_array($prop) && (string)($prop['iotId'] ?? '') !== '') {
+                    $iot = (string)$prop['iotId'];
+                    $erg['1_quelle'] = $name;
+                }
+            }
+            $erg['1_info_felder'] = is_array($info) ? array_keys($info) : gettype($info);
             $erg['1_kanal'] = $iot !== '' ? 'ja (' . substr($iot, 0, 4) . '…, ' . strlen($iot) . ' Zeichen)' : 'nein';
-            $erg['1_felder'] = is_array($prop) ? array_keys($prop) : gettype($eintrag['property'] ?? null);
         } catch (Throwable $e) {
             $erg['1_kanal'] = 'Fehler: ' . $e->getMessage();
             return $erg;

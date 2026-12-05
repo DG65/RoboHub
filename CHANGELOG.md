@@ -2,6 +2,13 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.62.1 (05.12.2026)
+
+- **Kamera-Prüfung: Kanal aus device/info** — Live 0.62.0 an Barny II (r9547a): Freigabe-Code, Aliyun-Login und iotToken
+  klappen, aber `property` der Geräteliste (listV2) enthält nur `lwt`/`mac`. Tasshack `get_device_info` liest `property`
+  aus `dreame-user-iot/iotuserbind/device/info {did}` → `kameraPruefen()` fragt das zuerst, listV2 als Rückfall; Antwort
+  nennt Feldnamen je Quelle (`1_felder_info`/`1_felder_liste`, `1_info_felder`), nie Werte.
+
 ## 0.62.0 (05.12.2026)
 
 Forum lugge 144636/222 (Saros 20 Flow Complete): Kachel zeigte „Lädt seit 03:26 Uhr“ bei 100 %.
