@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.63.1 (05.12.2026)
+
+- **Kamera-Prüfung: Hindernisfotos** — Tasshack (MIT) belegt einen Fotoweg ohne Videodienst: Kartenfeld `ai_obstacle`
+  `[x, y, Typ, p, id, Dateiname, Schlüssel, …, 11 Bildstatus]`, Foto über `iotfile/getOss1dDownloadUrl` (filename =
+  `Dateiname-id` ohne erstes Zeichen), AES-128-ECB mit `md5(Schlüssel)` als Bytes, PKCS7. `ROBO_KameraPruefen` liest
+  gespeicherte Karte und aktuellen Rahmen, listet die Einträge (Schlüssel nur als Länge) und versucht ein Foto zu laden
+  (Ausgabe nur Typ/Größe). Tasshacks zweiter Weg (`local_storage`, Schlüsselaustausch per action 14.1) bewusst nicht.
+  Videoanbieter-Umschaltung (10001/7) nirgends genutzt; laut Tasshack wählt die Firmware nach Region.
+
 ## 0.63.0 (05.12.2026)
 
 - **Kamerabild von außen** (PN mik 144995/33, Dietmars Wahl „Variante 1“ 05.12.): `KameraAdresse`/`KameraArt` (0 Bild/MJPEG,

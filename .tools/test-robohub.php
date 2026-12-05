@@ -1732,6 +1732,16 @@ $vh = (new ReflectionMethod(RoboHubDreame::class, 'videoHinweise'))->invoke(null
 check('Kamera-Prüfung: Video-Felder mit Wert, Geheimnisse maskiert, Fremdes weggelassen', ($vh['videoStatus.open'] ?? null) === '1' && ($vh['videoStatus.tcToken'] ?? '') === '*** (9 Zeichen)'
     && ($vh['featureCode'] ?? null) === '5' && ($vh['deviceInfo.videoType'] ?? null) === 'xp2p' && !isset($vh['name']) && !isset($vh['deviceInfo.mainImage.x']), json_encode($vh));
 check('Kartenliste: leer → null', RoboHubDreame::aktuelleKarte([], 1, 'x') === null);
+// Hindernisfoto (0.63.1): Verschlüsselung unabhängig mit der openssl-Kommandozeile erzeugt (AES-128-ECB, Schlüssel md5 als Bytes).
+$fotoKlar = "\xFF\xD8\xFF\xE0" . str_repeat('x', 37);
+$fotoTmp = tempnam(sys_get_temp_dir(), 'rhfoto');
+file_put_contents($fotoTmp, $fotoKlar);
+$fotoBin = (string)shell_exec('openssl enc -aes-128-ecb -K ' . md5('k3y-123') . ' -in ' . escapeshellarg($fotoTmp));
+unlink($fotoTmp);
+check('Hindernisfoto: Entschlüsselung = openssl', $fotoBin !== '' && RoboHubDreame::hindernisFoto($fotoBin, 'k3y-123') === $fotoKlar);
+check('Hindernisfoto: falscher Schlüssel → null', RoboHubDreame::hindernisFoto($fotoBin, 'anders') !== $fotoKlar);
+$hz = RoboHubDreame::hindernisZeile([1, 2, 134, 0.9, '1234', '/ali_dreame/x/obs.jpg', 'GEHEIMSCHLUESSEL', 0, 0, 0, 0, 2, 0]);
+check('Hindernis-Zeile: Typ/Bildstatus, Schlüssel nur als Länge', strpos($hz, 'Typ 134') !== false && strpos($hz, 'Bild 2') !== false && strpos($hz, 'GEHEIM') === false && strpos($hz, 'Schlüssel 16 Zeichen') !== false, $hz);
 $fc = new FakeCloud('dreame');
 $push = $fc->pushLesen(json_encode(['did' => '5', 'data' => ['method' => 'properties_changed', 'params' => [['siid' => 6, 'piid' => 1, 'value' => $pText], ['siid' => 3, 'piid' => 1, 'value' => 50], ['did' => '777', 'siid' => 1, 'piid' => 4, 'value' => $tele]]]]));
 check('Echtzeit: Positionen als _position, Kartentext selbst nicht als Wert', $push === ['5' => ['_position' => [1500, -200, 45], '3.1' => 50], '777' => ['_position' => [1230, -450, 90]]], json_encode($push));

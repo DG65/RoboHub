@@ -2424,6 +2424,12 @@ PEM;
     {
         $did = (string)$geraet['id'];
         $erg = ['modell' => (string)($geraet['modell'] ?? ''), 'region' => (string)($buendel['region'] ?? '')];
+        // 0.63.1: Hindernisfotos über die Dreame-Cloud (ohne Videodienst) — nur lesen.
+        try {
+            $erg += $this->hindernisPruefen($buendel, $geraet);
+        } catch (Throwable $e) {
+            $erg['0_hindernisse'] = 'Fehler: ' . $e->getMessage();
+        }
         try {
             // Wie Tasshack get_device_info: Einzelabfrage device/info, Feld property → iotId. Die Geräteliste (listV2) trägt in
             // property bei Barny II nur lwt/mac (live 05.12.2026) — sie bleibt nur Rückfall.
@@ -2499,7 +2505,118 @@ PEM;
         return $erg;
     }
 
-    /** Kopfzeilen + Rumpf für videoPost; Nonce/Zeit von außen, damit der Prüfstand gegen die Vorlage rechnen kann. */
+    /**
+     * Lese-Test Hindernisfotos (Tasshack map.py get_obstacle_image, Weg ohne local_storage; MIT):
+     * Kartenfeld „ai_obstacle“ [x, y, Typ, Wahrscheinlichkeit, id, Dateiname, Schlüssel, …, 11 Bildstatus (2 = Bild da)].
+     * Foto: iotfile/getOss1dDownloadUrl mit filename = (Dateiname-id) ohne erstes Zeichen → Datei → AES-128-ECB,
+     * Schlüssel = md5(Schlüssel) als Bytes, PKCS7. Nichts wird geschaltet; Schlüssel nur als Länge ausgegeben.
+     */
+    private function hindernisPruefen(array $buendel, array $geraet): array
+    {
+        $did = (string)$geraet['id'];
+        $modell = (string)($geraet['modell'] ?? '');
+        $erg = [];
+        $quellen = [];
+        // Gespeicherte Karte (wie karte()).
+        $p = $this->leseProperties($buendel, $did, [[6, 8]]);
+        $objekt = json_decode((string)($p['6.8'] ?? ''), true);
+        $datei = is_array($objekt) ? (string)($objekt['object_name'] ?? '') : '';
+        if ($datei !== '') {
+            $url = $this->api($buendel, '/dreame-user-iot/iotfile/getDownloadUrl', [
+                'did' => $did, 'model' => $modell, 'filename' => $datei, 'region' => (string)($buendel['region'] ?? 'eu'),
+            ])['data'] ?? '';
+            if (is_string($url) && $url !== '') {
+                [$status, $text] = $this->http('GET', $url, ['Accept: */*'], null);
+                $inhalt = json_decode($text, true);
+                if ($status === 200 && is_array($inhalt)) {
+                    $erste = self::aktuelleKarte((array)($inhalt['mapstr'] ?? []), $inhalt['curr_id'] ?? null, $modell);
+                    $roh = is_array($erste) ? self::dekodiereKarteRoh((string)($erste['map'] ?? $erste['thb'] ?? ''), $modell) : null;
+                    $quellen['karte'] = $roh['json'] ?? null;
+                }
+            }
+        }
+        // Aktueller Rahmen (dieselbe Anforderung wie die Live-Karte).
+        try {
+            $quellen['live'] = $this->liveRahmen($buendel, $geraet)['json'] ?? null;
+        } catch (Throwable $e) {
+            $erg['0_live'] = 'Fehler: ' . $e->getMessage();
+        }
+        $kandidaten = [];
+        foreach ($quellen as $name => $json) {
+            if (!is_array($json)) {
+                $erg['0_hindernisse_' . $name] = 'keine Karte';
+                continue;
+            }
+            $liste = (array)($json['ai_obstacle'] ?? []);
+            $zeilen = [];
+            foreach ($liste as $h) {
+                $h = array_values((array)$h);
+                $zeilen[] = self::hindernisZeile($h);
+                if (count($h) >= 7 && strlen((string)$h[5]) > 1 && strlen((string)$h[6]) > 1
+                    && (count($h) < 13 || (int)$h[11] === 2)) {
+                    $kandidaten[] = $h;
+                }
+            }
+            $erg['0_hindernisse_' . $name] = array_key_exists('ai_obstacle', $json)
+                ? ['anzahl' => count($liste), 'eintraege' => array_slice($zeilen, 0, 10)]
+                : 'Feld ai_obstacle fehlt (Felder: ' . implode(',', array_slice(array_keys($json), 0, 40)) . ')';
+        }
+        if ($kandidaten === []) {
+            $erg['0_foto'] = 'kein Hindernis mit Foto';
+            return $erg;
+        }
+        $h = $kandidaten[0];
+        $name = (string)$h[5] . ((string)$h[4] !== '' ? '-' . (string)$h[4] : '');
+        $url = $this->api($buendel, '/dreame-user-iot/iotfile/getOss1dDownloadUrl', [
+            'did' => $did, 'uid' => (string)($buendel['uid'] ?? ''), 'model' => $modell,
+            'filename' => substr($name, 1), 'region' => (string)($buendel['region'] ?? 'eu'),
+        ])['data'] ?? '';
+        if (!is_string($url) || $url === '') {
+            $erg['0_foto'] = 'keine Download-Adresse (' . gettype($url) . ')';
+            return $erg;
+        }
+        [$status, $bin] = $this->http('GET', $url, ['Accept: */*'], null);
+        if ($status !== 200 || $bin === '') {
+            $erg['0_foto'] = 'Datei nicht ladbar (HTTP ' . $status . ')';
+            return $erg;
+        }
+        $erg['0_foto'] = self::fotoBeschreiben(self::hindernisFoto($bin, (string)$h[6]), $bin);
+        return $erg;
+    }
+
+    /** Ein ai_obstacle-Eintrag lesbar, Schlüssel nur als Länge. */
+    public static function hindernisZeile(array $h): string
+    {
+        $teile = ['Typ ' . ($h[2] ?? '?'), 'p ' . ($h[3] ?? '?'), 'id ' . ($h[4] ?? '')];
+        $teile[] = 'Datei ' . (isset($h[5]) && (string)$h[5] !== '' ? strlen((string)$h[5]) . ' Zeichen' : '–');
+        $teile[] = 'Schlüssel ' . (isset($h[6]) && (string)$h[6] !== '' ? strlen((string)$h[6]) . ' Zeichen' : '–');
+        if (count($h) >= 13) {
+            $teile[] = 'Bild ' . $h[11];
+        }
+        $teile[] = count($h) . ' Felder';
+        return implode(', ', $teile);
+    }
+
+    /** Hindernisfoto entschlüsseln (AES-128-ECB, Schlüssel md5(Schlüssel) als Bytes, PKCS7) oder null. */
+    public static function hindernisFoto(string $bin, string $schluessel): ?string
+    {
+        $klar = openssl_decrypt($bin, 'aes-128-ecb', (string)hex2bin(md5($schluessel)), OPENSSL_RAW_DATA);
+        return $klar === false || $klar === '' ? null : $klar;
+    }
+
+    private static function fotoBeschreiben(?string $klar, string $bin): string
+    {
+        if ($klar === null) {
+            return 'Entschlüsselung gescheitert (' . strlen($bin) . ' Byte, Anfang ' . bin2hex(substr($bin, 0, 8)) . ')';
+        }
+        $groesse = @getimagesizefromstring($klar);
+        if (is_array($groesse)) {
+            return 'ja: ' . $groesse['mime'] . ' ' . $groesse[0] . '×' . $groesse[1] . ', ' . strlen($klar) . ' Byte';
+        }
+        return 'entschlüsselt, aber kein Bild (' . strlen($klar) . ' Byte, Anfang ' . bin2hex(substr($klar, 0, 8)) . ')';
+    }
+
+    /** Kopfzeilen + Rumpf für videoPost;Nonce/Zeit von außen, damit der Prüfstand gegen die Vorlage rechnen kann. */
     public static function videoKopf(string $pfad, ?array $json, ?array $form, string $nonce, string $zeit, string $datum): array
     {
         $istJson = $json !== null;
