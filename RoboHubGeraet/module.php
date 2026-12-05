@@ -98,6 +98,11 @@ class RoboHubGeraet extends IPSModule
         $this->RegisterPropertyBoolean('TeileOffen', false);
         $this->RegisterPropertyBoolean('DetailsOffen', false);
         $this->RegisterAttributeString('LaufendeRaeume', '');
+        // 0.63.0 (PN mik 144995/33, Kamerastream): Kamerabild von außen (z. B. go2rtc vor einem Tencent-/Aliyun-Werkzeug).
+        // RoboHub holt kein Video selbst — Dreames Tencent-Weg braucht Tencents native Bibliothek (live 05.12.: Barny II vendor tx).
+        $this->RegisterPropertyString('KameraAdresse', '');
+        $this->RegisterPropertyInteger('KameraArt', 0);    // 0 Bild/MJPEG, 1 Webseite (iframe)
+        $this->RegisterPropertyInteger('KameraTakt', 0);   // Bild alle n s neu laden (0 = nicht, z. B. MJPEG-Strom)
         foreach (self::KACHEL_ABSCHNITTE as $prop => $teil) {
             $this->RegisterPropertyBoolean($prop, true);
         }
@@ -1973,7 +1978,7 @@ class RoboHubGeraet extends IPSModule
     ];
 
     private const KACHEL_TEXTE = ['language code: en', 'charging', 'full', 'Currently not reachable', 'Display only — control not enabled for this page', 'Map', 'Station', 'Live · %s', 'Mow zone', 'Clean room', 'Mode as set', 'Suction level as set', 'Mowing %s', 'Cleaning %s', 'Mow %s', 'Clean %s', 'Schedules', 'Schedule off', 'Schedule on', 'on', 'off', 'Overview', 'Consumables', 'Reset %s', 'Yes, reset', 'No', 'Reset after replacing/cleaning', '%s more OK', 'All %s OK', 'less', 'As of %s', '%s sent …', 'sent', 'rejected', 'No connection to Symcon', 'Start', 'Pause', 'Locate', 'Room names in the map', 'Hide names', 'Show names', 'Enlarge map', 'Shrink map', 'Close', 'Settings', 'Details', 'Routines', 'Routine %s', 'Empty dustbin', 'Wash mop', 'Dry mop', 'Stop station task',
-        'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey', '%s washes'];
+        'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey', '%s washes', 'Camera'];
 
     /**
      * Raumknöpfe ordnen (PN mik 144995/33): 0 wie vom Roboter geliefert, 1 nach der Reinigungsreihenfolge
@@ -2178,6 +2183,8 @@ class RoboHubGeraet extends IPSModule
             'akzent'      => self::farbeHex($this->ReadPropertyInteger('KachelFarbe')),
             'teileOffen'  => $this->ReadPropertyBoolean('TeileOffen'),
             'detailsOffen' => $this->ReadPropertyBoolean('DetailsOffen'),
+            // Eigene Seite ist ohne Anmeldung erreichbar → Kameraadresse nur mit freigegebener Bedienung und gültigem Schlüssel.
+            'kamera'      => (!$eigen || $key !== '') ? $this->kachelKamera() : null,
             'zeigen'      => array_combine(array_values(self::KACHEL_ABSCHNITTE), array_map(function (string $p): bool { return $this->ReadPropertyBoolean($p); }, array_keys(self::KACHEL_ABSCHNITTE))),
             // Hervorgehobener Knopf: der, der gerade naheliegt (bei Fehlern keiner).
             'befehle'     => $this->bekannteBefehle(),
@@ -2187,6 +2194,16 @@ class RoboHubGeraet extends IPSModule
             'hook'        => $this->hookPfad(),
             'texte'       => $mitTexten ? array_combine(self::KACHEL_TEXTE, array_map([RoboHubText::class, 't'], self::KACHEL_TEXTE)) : null,
         ], JSON_UNESCAPED_UNICODE);
+    }
+
+    /** Kamerabild der Kachel (Formular „Kamerabild“): nur http(s)-Adressen, sonst null. */
+    private function kachelKamera(): ?array
+    {
+        $url = trim($this->ReadPropertyString('KameraAdresse'));
+        if (!self::bildAdresseGueltig($url)) {
+            return null;
+        }
+        return ['url' => $url, 'art' => $this->ReadPropertyInteger('KameraArt') === 1 ? 1 : 0, 'takt' => max(0, min(3600, $this->ReadPropertyInteger('KameraTakt')))];
     }
 
     /** Produktbild der Kachel: eigenes Bild (Formular) vor dem Bild des Herstellers; nur http(s)-Adressen. */
@@ -2325,6 +2342,13 @@ class RoboHubGeraet extends IPSModule
                 ['type' => 'Label', 'caption' => 'Symcon does not tell a tile whether the visualization is set to light or dark. If the text is hard to read, set "Light" or "Dark" here.'],
                 ['type' => 'ValidationTextBox', 'name' => 'EigenesBild', 'caption' => 'Own product image (address of an image, optional)', 'width' => '600px'],
                 ['type' => 'Label', 'caption' => 'Replaces the vendor\'s product image in the tile and on the IPSView page, e.g. when the vendor provides none for your model. Enter an image address starting with https:// — the image is loaded from there by the displaying device.'],
+                ['type' => 'ValidationTextBox', 'name' => 'KameraAdresse', 'caption' => 'Camera image (address, optional)', 'width' => '600px'],
+                ['type' => 'Select', 'name' => 'KameraArt', 'caption' => 'Kind of address', 'options' => [
+                    ['caption' => 'Image or MJPEG stream (e.g. go2rtc …/api/stream.mjpeg?src=…)', 'value' => 0],
+                    ['caption' => 'Web page with player (e.g. go2rtc …/stream.html?src=…)', 'value' => 1],
+                ]],
+                ['type' => 'NumberSpinner', 'name' => 'KameraTakt', 'caption' => 'Reload image every', 'suffix' => 's', 'minimum' => 0, 'maximum' => 3600],
+                ['type' => 'Label', 'caption' => 'Shows a camera image in the complete view of the tile. RoboHub does not fetch the robot\'s video itself: newer Dreame/MOVA robots send it via Tencent, which needs Tencent\'s own software. A separate tool can provide it (e.g. ha-mova-video or dreame-vacuum-unlocked, passed through go2rtc). Enter the address the displaying device can reach. 0 s = load once or as a stream. In the Symcon app or with remote access via https, an http address is usually blocked by the browser. On the standalone page the camera only appears with enabled control and key.'],
                 ['type' => 'CheckBox', 'name' => 'BildMedium', 'caption' => 'Also provide the product image as a media object'],
                 ['type' => 'Label', 'name' => 'BildMediumHint', 'caption' => 'Creates the media object "Product image" below this robot (the own image if entered, otherwise the vendor\'s), e.g. for an image element in IPSView. Symcon downloads it once and again only when the address changes; switching off removes it again.'],
                 ['type' => 'Label', 'name' => 'BildMediumStand', 'caption' => $this->produktBildStandText(), 'visible' => $this->ReadPropertyBoolean('BildMedium')],

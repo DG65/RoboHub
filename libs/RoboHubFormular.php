@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.63.0' => [
+            '• Tile: camera image from outside — under "Tile and IPSView" an image, MJPEG stream or player page (e.g. from go2rtc) can be shown in the complete view. RoboHub does not fetch the video of the robot itself; newer Dreame/MOVA robots send it via Tencent, which needs a separate tool.',
+        ],
         '0.62.3' => [
             '• Dreame/MOVA: ROBO_KameraPruefen also reads the robot\'s camera service (stream state and video provider), only reading, nothing is switched.',
         ],

@@ -2,6 +2,18 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.63.0 (05.12.2026)
+
+- **Kamerabild von außen** (PN mik 144995/33, Dietmars Wahl „Variante 1“ 05.12.): `KameraAdresse`/`KameraArt` (0 Bild/MJPEG,
+  1 Webseite im iframe)/`KameraTakt` (Bild alle n s neu, Cache-Brecher `_t`). Kachel-Feld `kamera`, in module.html eigener
+  Bereich `#kamera` außerhalb von `#app` — `zeichnen()` ersetzt `#app` bei jeder Meldung, ein Strom/Player würde sonst neu
+  laden; Kurzansicht/große Karte blenden ihn nur aus. Eigene Seite (ohne Anmeldung erreichbar): Kamera nur mit
+  `WebBedienung` + gültigem Schlüssel. Symbol `camera-cctv` (in Symcons icons.js nachgesehen; Namen ohne Bindestrich stehen
+  dort ungequotet).
+- Hintergrund (live 05.12., 0.62.3 an Barny II r9547a): 10001.11 = `{"vendor":"tx","initStatus":1}` → Tencent XP2P.
+  Offene Wege brauchen Tencents native Bibliothek (Web3Dave dreame-vacuum-unlocked, ha-mova-video/EvotecIT) bzw. Tasshacks
+  geschlossene xnet-Neuimplementierung (#1933) — in einem Symcon-Modul nicht machbar.
+
 ## 0.62.3 (05.12.2026)
 
 - **Kamera-Prüfung: Kamera-Dienst 10001 lesen** — Live 0.62.2 an Barny II: `deviceInfo.permit` = video,

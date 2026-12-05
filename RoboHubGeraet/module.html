@@ -88,6 +88,8 @@ border:1px solid var(--rand);border-radius:.7em;box-shadow:0 .4em 1.2em rgba(0,0
 .fuss{margin-top:auto;padding-top:.8em;font-size:.75em;color:var(--fg2)}
 .meldung{font-size:.85em;color:var(--fg2);margin-top:.6em;min-height:1.2em}
 .karte{border-radius:.8em;background:var(--fl);padding:.5em}
+#kamera{margin-top:1em}#kamera .kbild{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:.8em;background:#000}
+#kamera iframe.kbild{height:min(60vh,34em);border:0}
 .flaeche{position:relative;margin:0 auto;max-width:100%}
 .flaeche img{display:block;width:100%;height:auto}
 .ort{position:absolute;transform:translate(-50%,-50%);font-size:.72em;padding:.15em .55em;border-radius:1em;border:1px solid var(--rand);background:var(--seite);opacity:.92;color:var(--fg);white-space:nowrap;cursor:default}
@@ -119,6 +121,7 @@ body.eigenbg{background:var(--seite);border-radius:12px}
 </head>
 <body>
 <div id="app"></div>
+<div id="kamera"></div>
 <script>
 // Zustand: [Emoji, Farbe, Symcon-Symbol]
 var ZUSTAND = {
@@ -352,7 +355,7 @@ function raumWaehlen(id) {
   zeichnen();
 }
 
-function zeichnen() { zeichnenInnen(); menueEinpassen(); }
+function zeichnen() { zeichnenInnen(); menueEinpassen(); kameraZeichnen(); }
 function zeichnenInnen() {
   var d = daten; if (!d) { return; }
   var z = ZUSTAND[d.zustand] || ZUSTAND['-1'];
@@ -586,6 +589,30 @@ function handleMessage(raw) {
   farbschemaSetzen(daten.farbschema || 0);
   akzentSetzen(daten.akzent || '');
   zeichnen();
+}
+
+// Kamerabild (Formular „Kamerabild“): eigener Bereich außerhalb von #app, damit ein laufender Strom bzw. Player nicht bei
+// jeder Aktualisierung neu lädt. Nur in der vollständigen Ansicht; Kurzansicht/große Karte blenden ihn aus (ohne Neuladen).
+var kameraSchluessel = '', kameraTimer = null;
+function kameraZeichnen() {
+  var box = document.getElementById('kamera'), k = daten && daten.kamera;
+  if (!k || !k.url) { if (kameraSchluessel) { box.innerHTML = ''; kameraSchluessel = ''; clearInterval(kameraTimer); } box.style.display = 'none'; return; }
+  box.style.display = (kurz() || grossKarte) ? 'none' : '';
+  var s = k.art + '|' + k.takt + '|' + k.url;
+  if (s === kameraSchluessel) { return; }
+  kameraSchluessel = s; clearInterval(kameraTimer); kameraTimer = null;
+  var kopf = '<p class="abschnitt">' + sym('camera-cctv', '📹') + ' ' + T('Camera') + '</p>';
+  if (k.art === 1) {
+    box.innerHTML = kopf + '<iframe class="kbild" src="' + esc(k.url) + '" allow="autoplay; fullscreen" allowfullscreen></iframe>';
+    return;
+  }
+  box.innerHTML = kopf + '<img class="kbild" alt="' + T('Camera') + '" src="' + esc(k.url) + '">';
+  if (k.takt > 0) {
+    kameraTimer = setInterval(function () {
+      var img = box.querySelector('img'); if (!img) { return; }
+      img.src = k.url + (k.url.indexOf('?') < 0 ? '?' : '&') + '_t=' + Date.now();
+    }, k.takt * 1000);
+  }
 }
 </script>
 </body>

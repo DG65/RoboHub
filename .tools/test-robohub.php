@@ -974,7 +974,7 @@ check('Kachel-HTML: Befehlsknöpfe gesperrt, solange ein Befehl läuft (Rückmel
     && strpos($html, 'if (neu.rueck) { rueck = neu.rueck; befehlLaeuft = false; }') !== false && strpos($html, 'if (befehlLaeuft) { return; }') !== false);
 // Symcon-Symbole statt Emojis (Forum Thilo 26.10.2026): HTML-SDK-Doku „Icons" → /icons.js, Stil fa-light.
 // Liste gegen Symcons icons.js (Dietmars 9.0, 26.10.2026) abgeglichen — neue Namen dort erst nachsehen.
-$iconsGeprueft = ['square-poll-vertical', 'arrow-turn-left', 'arrows-rotate', 'battery-bolt', 'battery-full', 'bell', 'bolt', 'bottle-droplet', 'broom', 'bucket', 'calendar-days',
+$iconsGeprueft = ['camera-cctv', 'square-poll-vertical', 'arrow-turn-left', 'arrows-rotate', 'battery-bolt', 'battery-full', 'bell', 'bolt', 'bottle-droplet', 'broom', 'bucket', 'calendar-days',
     'charging-station', 'circle-check', 'circle-info', 'circle-pause', 'circle-question', 'circle-xmark', 'cloud-rain', 'droplet', 'envelope', 'faucet',
     'hourglass', 'house', 'key', 'location-dot', 'lock', 'map', 'moon', 'paper-plane', 'pause', 'play', 'plug', 'rotate-left', 'satellite-dish', 'seedling',
     'sun', 'trash-can', 'triangle-exclamation', 'vacuum-robot', 'volume-high', 'volume-xmark', 'wifi-slash'];
@@ -1056,6 +1056,19 @@ $farbeHex = function (int $f): string { $m = new ReflectionMethod(RoboHubGeraet:
 check('Raumreihenfolge: alphabetisch', array_column($sortieren([['id' => 1, 'name' => 'Küche'], ['id' => 2, 'name' => 'Bad'], ['id' => 3, 'name' => 'flur']], 2, []), 'id') === [2, 3, 1]);
 check('Raumreihenfolge: wie in der App, Räume ohne Angabe dahinter in alter Folge', array_column($sortieren([['id' => 1, 'name' => 'A'], ['id' => 2, 'name' => 'B'], ['id' => 3, 'name' => 'C'], ['id' => 4, 'name' => 'D']], 1, [3 => ['reihenfolge' => 1], 1 => ['reihenfolge' => 2], 2 => ['reihenfolge' => 0]]), 'id') === [3, 1, 2, 4]);
 check('Raumreihenfolge: Standard unverändert', array_column($sortieren([['id' => 2, 'name' => 'B'], ['id' => 1, 'name' => 'A']], 0, []), 'id') === [2, 1]);
+// Kamerabild von außen (0.63.0): nur http(s), auf der eigenen Seite nur mit Bedienung + Schlüssel.
+$kd = function (bool $eigen, string $key) use ($geraet): array { return json_decode((new ReflectionMethod($geraet, 'kachelDaten'))->invoke($geraet, $eigen, $key), true); };
+check('Kamera: ohne Adresse kein Kamerabild', $kd(false, '')['kamera'] === null);
+$geraet->props['KameraAdresse'] = 'javascript:alert(1)';
+check('Kamera: nur http(s)-Adressen', $kd(false, '')['kamera'] === null);
+$geraet->props['KameraAdresse'] = 'http://192.168.1.5:1984/api/stream.mjpeg?src=barny';
+$geraet->props['KameraTakt'] = 5;
+$kk = $kd(false, '')['kamera'];
+check('Kamera: Kachel bekommt Adresse, Art und Takt', ($kk['url'] ?? '') === 'http://192.168.1.5:1984/api/stream.mjpeg?src=barny' && $kk['art'] === 0 && $kk['takt'] === 5);
+check('Kamera: eigene Seite ohne Schlüssel zeigt die Adresse nicht', $kd(true, '')['kamera'] === null && $kd(true, 'abc')['kamera'] !== null);
+$geraet->props['KameraAdresse'] = '';
+$geraet->props['KameraTakt'] = 0;
+check('Kachel-HTML: Kamera außerhalb von #app (Strom lädt nicht bei jeder Aktualisierung neu)', strpos($html, '<div id="kamera"></div>') !== false && strpos($html, 'if (s === kameraSchluessel) { return; }') !== false);
 check('Knopffarbe: −1 = Standard, sonst #rrggbb', $farbeHex(-1) === '' && $farbeHex(0x00FF80) === '#00ff80' && $farbeHex(0) === '#000000');
 
 $seite = hook($geraet, []);
