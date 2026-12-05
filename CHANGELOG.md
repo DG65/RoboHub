@@ -2,6 +2,13 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.62.3 (05.12.2026)
+
+- **Kamera-Prüfung: Kamera-Dienst 10001 lesen** — Live 0.62.2 an Barny II: `deviceInfo.permit` = video,
+  `deviceInfo.videoDynamicVendor` = true, `videoStatus`/`featureCode` leer, kein iotId. Tasshack: 10001.11 `STREAM_VENDOR`,
+  Aktion 10001/7 `VIDEO_VENDOR` (dreame-live-camera ruft sie vor dem Start mit piid 11). `kameraPruefen()` liest per
+  `get_properties` 10001.1/7/11/99/1100/1104 (1100 nur Länge). Nichts geschaltet.
+
 ## 0.62.2 (05.12.2026)
 
 - **Kamera-Prüfung: Videoweg erkennen** — Live 0.62.1 an Barny II: auch `device/info` hat in `property` nur `lwt`/`mac`, also

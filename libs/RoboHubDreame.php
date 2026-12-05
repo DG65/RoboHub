@@ -2447,6 +2447,20 @@ PEM;
             // Hinweise auf den Videoweg (live 0.62.1: Barny II ohne iotId, also nicht Aliyun/LinkVisual). Nur Felder mit
             // Video-/Kamera-/P2P-Bezug samt Wert (gekürzt), alles nach Schlüssel/Token/Geheimnis klingende maskiert.
             $erg['1_video'] = is_array($info) ? self::videoHinweise($info) : [];
+            // Kamera-Dienst 10001 lesen (Tasshack: 1 Stream-Status, 7 Fehler, 11 Anbieter, 99 Eigenschaften, 1104 Zugriff,
+            // 1100 Code). Barny II meldet deviceInfo.videoDynamicVendor = true (live 0.62.2) → Anbieter steht vermutlich in 11.
+            // Nur get_properties, nichts wird geschaltet; 1100 (Code/PIN-Bezug) nur als Länge.
+            try {
+                $werte = $this->leseProperties($buendel, $did, [[10001, 1], [10001, 7], [10001, 11], [10001, 99], [10001, 1100], [10001, 1104]]);
+                $kam = [];
+                foreach ($werte as $k => $v) {
+                    $text = is_scalar($v) ? (is_bool($v) ? ($v ? 'true' : 'false') : (string)$v) : (string)json_encode($v, JSON_UNESCAPED_SLASHES);
+                    $kam[$k] = $k === '10001.1100' ? ($text === '' ? '' : '*** (' . strlen($text) . ' Zeichen)') : mb_substr($text, 0, 300);
+                }
+                $erg['1_dienst_10001'] = $kam ?: 'keine Antwort';
+            } catch (Throwable $e) {
+                $erg['1_dienst_10001'] = 'Fehler: ' . $e->getMessage();
+            }
             $erg['1_kanal'] = $iot !== '' ? 'ja (' . substr($iot, 0, 4) . '…, ' . strlen($iot) . ' Zeichen)' : 'nein';
         } catch (Throwable $e) {
             $erg['1_kanal'] = 'Fehler: ' . $e->getMessage();
