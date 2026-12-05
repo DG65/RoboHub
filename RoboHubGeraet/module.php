@@ -1340,16 +1340,13 @@ class RoboHubGeraet extends IPSModule
         if ($bild === false) {
             return base64_encode($jpeg);
         }
+        // Ohne imagedestroy(): seit PHP 8.0 wirkungslos, in PHP 8.5 (Symcon) als veraltet gemeldet.
         if (imagesx($bild) > 240) {
-            $klein = imagescale($bild, 240);
-            imagedestroy($bild);
-            $bild = $klein;
+            $bild = imagescale($bild, 240);
         }
         ob_start();
         imagejpeg($bild, null, 72);
-        $aus = (string)ob_get_clean();
-        imagedestroy($bild);
-        return base64_encode($aus);
+        return base64_encode((string)ob_get_clean());
     }
 
     /** Hindernisse für Kachel/Seite (ohne Dateiname und Schlüssel). */

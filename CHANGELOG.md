@@ -2,6 +2,11 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.64.1 (05.12.2026)
+
+- **Ohne `imagedestroy()`** — PHP 8.5 (Symcon) meldet die Funktion als veraltet (seit PHP 8.0 wirkungslos); der Prüfstand zeigte
+  die Meldung beim Verkleinern der Hindernisfotos.
+
 ## 0.64.0 (05.12.2026)
 
 - **Hindernisfotos in der Kachel und als Medienobjekt** (Dietmars Auftrag „1 und 2 bauen“, PN mik 144995/38) — der

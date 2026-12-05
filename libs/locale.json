@@ -2142,7 +2142,8 @@
             "Hair": "Haare",
             "Paper": "Papier",
             "Cleaned hair": "Gereinigte Haare",
-            "Sundry": "Kleinteile"
+            "Sundry": "Kleinteile",
+            "• Fix: no more \"deprecated\" messages from PHP 8.5 when creating the preview images of obstacle photos.": "• Fix: keine „veraltet“-Meldungen von PHP 8.5 mehr beim Verkleinern der Hindernisfotos."
         }
     }
 }
