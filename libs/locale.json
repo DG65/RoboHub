@@ -2070,7 +2070,18 @@
             "• Dreame/MOVA: the map on the tile is again the current one — with several saved maps RoboHub now picks the one the robot is using (as in the app), not the first in the list.": "• Dreame/MOVA: Die Karte auf der Kachel ist wieder die aktuelle — bei mehreren gespeicherten Karten nimmt RoboHub jetzt die, mit der der Roboter arbeitet (wie in der App), nicht die erste der Liste.",
             "• Tile, rooms: the line with the room settings from the app only appears while mode and suction level are \"as set\", and no longer in the short view.": "• Kachel, Räume: Die Zeile mit den Raum-Einstellungen aus der App erscheint nur noch, solange Modus und Saugstufe „wie eingestellt“ sind, und nicht mehr in der Kurzansicht.",
             "• Robot, short view of the tile: on request with the product image and with the rooms or mowing zones as buttons, including mode, suction level and start — switches under \"Tile and IPSView\".": "• Roboter, Kurzansicht der Kachel: auf Wunsch mit Produktbild und mit den Räumen bzw. Mähzonen als Knöpfe, samt Modus, Saugstufe und Start — Schalter unter „Kachel und IPSView“.",
-            "• Robot: new switch \"Also provide the product image as a media object\" — e.g. for an image element in IPSView.": "• Roboter: neuer Schalter „Produktbild zusätzlich als Medienobjekt bereitstellen“ — z. B. für ein Bildelement in IPSView."
+            "• Robot: new switch \"Also provide the product image as a media object\" — e.g. for an image element in IPSView.": "• Roboter: neuer Schalter „Produktbild zusätzlich als Medienobjekt bereitstellen“ — z. B. für ein Bildelement in IPSView.",
+            "• Tile: selection lists (mode, suction level, passes, settings) now open as a drop-down menu below the button instead of a row of buttons.": "• Kachel: Auswahllisten (Modus, Saugstufe, Durchgänge, Einstellungen) klappen jetzt als Menü unter dem Knopf auf statt als Knopfreihe.",
+            "• Tile: started rooms stay highlighted until the cleaning is finished.": "• Kachel: Gestartete Räume bleiben markiert, bis die Reinigung fertig ist.",
+            "• Robot: new options for the tile — order of the room buttons (as delivered, cleaning order from the app, alphabetical), own colour for selected buttons and Start, consumables and details always expanded.": "• Roboter: neue Kachel-Optionen — Reihenfolge der Raumknöpfe (wie geliefert, Reinigungsreihenfolge aus der App, alphabetisch), eigene Farbe für gewählte Knöpfe und Start, Verbrauchsteile und Details immer aufgeklappt.",
+            "• Dreame/MOVA: the robot's dirty water tank no longer shows its hours left as a percentage (e.g. 30 % right after resetting).": "• Dreame/MOVA: Der Schmutzwasserbehälter am Roboter zeigt nicht mehr die Reststunden als Prozent (z. B. 30 % direkt nach dem Zurücksetzen).",
+            "Order of the room buttons": "Reihenfolge der Raumknöpfe",
+            "As delivered by the robot": "Wie vom Roboter geliefert",
+            "Cleaning order from the app (where known)": "Reinigungsreihenfolge aus der App (soweit bekannt)",
+            "Alphabetical": "Alphabetisch",
+            "Colour of selected buttons and Start (empty = standard blue)": "Farbe gewählter Knöpfe und von Start (leer = Standardblau)",
+            "Always show all consumables (not only those due soon)": "Verbrauchsteile immer alle zeigen (nicht nur bald fällige)",
+            "Always show the details expanded": "Details immer aufgeklappt zeigen"
         }
     }
 }

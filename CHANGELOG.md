@@ -2,6 +2,26 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.61.0 (05.12.2026)
+
+Wünsche aus PN mik 144995/33–35:
+
+- **Aufklappmenü statt Knopfreihe:** `wahlKnopf()` öffnet ein eigenes Menü (`.wahlbox`/`.menue`) direkt unter dem Knopf —
+  weiter ohne `<select>` (IPSView-WebView, 0.46.0). `menueEinpassen()` klappt am rechten Rand nach links, am unteren Rand
+  nach oben; Tippen daneben schließt. `wahlListe()` entfällt. Im Browser geprüft (Raumstart und Einstellungen).
+- **Gestartete Räume bleiben markiert:** Attribut `LaufendeRaeume` ({ids, t, gesehen}) beim erfolgreichen `raum`-Befehl,
+  `laufendeRaeumePruefen()` bei jedem Zustand: gilt ab Reinigen/Pause/Stationsarbeit, endet bei Bereit/Lädt/Geladen/
+  Schlaf/Fehler; nie losgefahren → nach 15 min weg, spätestens nach 12 h. Andere Befehle (Start, Station, Stopp, Bereich,
+  Programm) löschen sie. Kachel: `laufend`, Raumknopf voll gefärbt mit Besen, Kartenname getönt.
+- **Raumreihenfolge** (`RaumReihenfolge`): wie geliefert / Reinigungsreihenfolge aus der App (cleanset Index 3, bisher
+  Dreame/MOVA; ohne Angabe dahinter) / alphabetisch.
+- **Knopffarbe** (`KachelFarbe`, SelectColor, −1 = Standard): ersetzt `--blau`/`--blaubg`, Schrift auf voller Farbe
+  schwarz oder weiß nach Helligkeit (`--blautext`).
+- **Verbrauchsteile/Details immer offen** (`TeileOffen`, `DetailsOffen`).
+- **Dreame/MOVA Schmutzwasserbehälter am Roboter:** 26.1/26.2 waren vertauscht (ioBroker consumables.js). Tasshack
+  types.py: 26.1 = TIME_LEFT (h), 26.2 = LEFT (%), wie bei 35. Nach dem Zurücksetzen zeigte der Behälter die Reststunden
+  als „30 %“ (mik 144995/34).
+
 ## 0.60.2 (04.12.2026)
 
 - **Produktbild-Medium: Stand im Formular** (Forum alsk1 144636/220, Roborock: „es erscheint keine Medien-Variable“, ohne

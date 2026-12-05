@@ -91,6 +91,12 @@ class RoboHubGeraet extends IPSModule
         $this->RegisterPropertyBoolean('BildMedium', false);
         $this->RegisterAttributeString('BildMediumQuelle', '');
         $this->RegisterAttributeString('ProduktBildStand', '');   // letzter Abruf fürs Formular (alsk1 144636/220)
+        // 0.61.0 (PN mik 144995/33): Raumreihenfolge, Knopffarbe, Verbrauchsteile/Details offen, laufende Räume markiert.
+        $this->RegisterPropertyInteger('RaumReihenfolge', 0);   // 0 wie vom Roboter, 1 Reinigungsreihenfolge der App, 2 alphabetisch
+        $this->RegisterPropertyInteger('KachelFarbe', -1);      // −1 Standardblau
+        $this->RegisterPropertyBoolean('TeileOffen', false);
+        $this->RegisterPropertyBoolean('DetailsOffen', false);
+        $this->RegisterAttributeString('LaufendeRaeume', '');
         foreach (self::KACHEL_ABSCHNITTE as $prop => $teil) {
             $this->RegisterPropertyBoolean($prop, true);
         }
@@ -729,7 +735,39 @@ class RoboHubGeraet extends IPSModule
         // Gesendet ist nicht ausgeführt: Zustand gleich nachziehen und
         // danach zügiger nachsehen (Takt richtet sich nach dem Zustand).
         $this->SetTimerInterval('Abruf', 5000);
+        // Gestartete Räume bleiben in der Kachel markiert, bis die Reinigung vorbei ist (PN mik 144995/33).
+        if ($befehl === 'raum' && !empty($parameter['raeume'])) {
+            $this->WriteAttributeString('LaufendeRaeume', (string)json_encode(['ids' => array_values(array_map('intval', (array)$parameter['raeume'])), 't' => time(), 'gesehen' => false]));
+        } elseif ($befehl !== 'raum' && in_array($befehl, ['start', 'station', 'stopp', 'bereich', 'programm'], true)) {
+            $this->WriteAttributeString('LaufendeRaeume', '');
+        }
         return RoboHubText::t('📤 %s The state will update in a few seconds.', (string)$antwort['daten']);
+    }
+
+    /**
+     * Markierung der gestarteten Räume: gilt, sobald der Roboter arbeitet, und endet, wenn er wieder
+     * steht, lädt oder schläft. Fängt er binnen 15 Minuten nicht an (Befehl verpufft), oder läuft die
+     * Markierung länger als 12 Stunden, fällt sie ebenfalls weg.
+     */
+    private function laufendeRaeumePruefen(?int $zustand = null): array
+    {
+        $l = json_decode((string)$this->ReadAttributeString('LaufendeRaeume'), true);
+        if (!is_array($l) || empty($l['ids'])) {
+            return [];
+        }
+        $zustand = $zustand ?? (int)($this->wert('Zustand') ?? RoboHubModell::ZUSTAND_UNBEKANNT);
+        $arbeit = in_array($zustand, [RoboHubModell::ZUSTAND_REINIGT, RoboHubModell::ZUSTAND_PAUSIERT, RoboHubModell::ZUSTAND_STATIONSARBEIT], true);
+        $ruhe = in_array($zustand, [RoboHubModell::ZUSTAND_BEREIT, RoboHubModell::ZUSTAND_LAEDT, RoboHubModell::ZUSTAND_GELADEN, RoboHubModell::ZUSTAND_SCHLAF, RoboHubModell::ZUSTAND_FEHLER], true);
+        $alter = time() - (int)($l['t'] ?? 0);
+        if ((!empty($l['gesehen']) && $ruhe) || (empty($l['gesehen']) && $alter > 900) || $alter > 43200) {
+            $this->WriteAttributeString('LaufendeRaeume', '');
+            return [];
+        }
+        if ($arbeit && empty($l['gesehen'])) {
+            $l['gesehen'] = true;
+            $this->WriteAttributeString('LaufendeRaeume', (string)json_encode($l));
+        }
+        return array_map('intval', $l['ids']);
     }
 
     /** Für Aktionsvariablen (WebFront): Fehlschlag protokollieren, Erfolg als bool. */
@@ -1311,6 +1349,7 @@ class RoboHubGeraet extends IPSModule
         $this->produktBildPlanen(false);
         if (array_key_exists('Zustand', $werte) && $werte['Zustand'] !== null) {
             $this->SetValue('Zustand', (int)$werte['Zustand']);
+            $this->laufendeRaeumePruefen((int)$werte['Zustand']);
         }
 
         // Unveränderte Werte überspringen: Echtzeit-Meldungen tragen meist nur ein, zwei Änderungen, der
@@ -1911,6 +1950,33 @@ class RoboHubGeraet extends IPSModule
     private const KACHEL_TEXTE = ['language code: en', 'charging', 'Currently not reachable', 'Display only — control not enabled for this page', 'Map', 'Station', 'Live · %s', 'Mow zone', 'Clean room', 'Mode as set', 'Suction level as set', 'Mowing %s', 'Cleaning %s', 'Mow %s', 'Clean %s', 'Schedules', 'Schedule off', 'Schedule on', 'on', 'off', 'Overview', 'Consumables', 'Reset %s', 'Yes, reset', 'No', 'Reset after replacing/cleaning', '%s more OK', 'All %s OK', 'less', 'As of %s', '%s sent …', 'sent', 'rejected', 'No connection to Symcon', 'Start', 'Pause', 'Locate', 'Room names in the map', 'Hide names', 'Show names', 'Enlarge map', 'Shrink map', 'Close', 'Settings', 'Details', 'Routines', 'Routine %s', 'Empty dustbin', 'Wash mop', 'Dry mop', 'Stop station task',
         'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey', '%s washes'];
 
+    /**
+     * Raumknöpfe ordnen (PN mik 144995/33): 0 wie vom Roboter geliefert, 1 nach der Reinigungsreihenfolge
+     * aus der App (Räume ohne Angabe dahinter, bisher nur Dreame/MOVA), 2 alphabetisch.
+     */
+    private static function raeumeSortieren(array $raeume, int $art, array $einstellungen): array
+    {
+        if ($art === 2) {
+            usort($raeume, function (array $a, array $b): int {
+                return strnatcasecmp((string)$a['name'], (string)$b['name']);
+            });
+        } elseif ($art === 1) {
+            $pos = array_flip(array_map(function (array $r): int { return (int)$r['id']; }, $raeume));
+            usort($raeume, function (array $a, array $b) use ($einstellungen, $pos): int {
+                $ra = (int)($einstellungen[$a['id']]['reihenfolge'] ?? 0) ?: 999;
+                $rb = (int)($einstellungen[$b['id']]['reihenfolge'] ?? 0) ?: 999;
+                return $ra <=> $rb ?: ($pos[$a['id']] <=> $pos[$b['id']]);
+            });
+        }
+        return $raeume;
+    }
+
+    /** Farbwert des Formulars (SelectColor) als #rrggbb, '' für „Standard" (−1). */
+    private static function farbeHex(int $farbe): string
+    {
+        return $farbe < 0 ? '' : sprintf('#%06x', $farbe & 0xFFFFFF);
+    }
+
     /** Daten für Kachel und eigenständige Seite (JSON). */
     private function kachelDaten(bool $eigen, string $key, string $rueckmeldung = '', bool $mitTexten = true): string
     {
@@ -2001,6 +2067,7 @@ class RoboHubGeraet extends IPSModule
         foreach ($this->raumNamen() as $id => $name) {
             $raeume[] = ['id' => (int)$id, 'name' => (string)$name, 'info' => isset($einst[(int)$id]) ? (string)preg_replace('/^(\d+\. )?' . preg_quote((string)$name, '/') . ': /u', '', $einst[(int)$id]) : ''];
         }
+        $raeume = self::raeumeSortieren($raeume, $this->ReadPropertyInteger('RaumReihenfolge'), (array)((json_decode((string)$this->ReadAttributeString('RaumEinstellungen'), true) ?: [])['raeume'] ?? []));
         $fehler = (string)($this->wert('Fehler') ?? '');
         $abruf = $this->ReadAttributeInteger('LetzterAbruf');
 
@@ -2040,6 +2107,10 @@ class RoboHubGeraet extends IPSModule
             'kurzBefehle' => $this->ReadPropertyBoolean('KurzBefehle'),
             'kurzBild'    => $this->ReadPropertyBoolean('KurzBild'),
             'kurzRaeume'  => $this->ReadPropertyBoolean('KurzRaeume'),
+            'laufend'     => $this->laufendeRaeumePruefen($zustand),
+            'akzent'      => self::farbeHex($this->ReadPropertyInteger('KachelFarbe')),
+            'teileOffen'  => $this->ReadPropertyBoolean('TeileOffen'),
+            'detailsOffen' => $this->ReadPropertyBoolean('DetailsOffen'),
             'zeigen'      => array_combine(array_values(self::KACHEL_ABSCHNITTE), array_map(function (string $p): bool { return $this->ReadPropertyBoolean($p); }, array_keys(self::KACHEL_ABSCHNITTE))),
             // Hervorgehobener Knopf: der, der gerade naheliegt (bei Fehlern keiner).
             'befehle'     => $this->bekannteBefehle(),
@@ -2204,6 +2275,12 @@ class RoboHubGeraet extends IPSModule
                 ['type' => 'CheckBox', 'name' => 'KurzBefehle', 'caption' => 'Short view: show the commands (Start/Pause, Station, Locate)'],
                 ['type' => 'CheckBox', 'name' => 'KurzBild', 'caption' => 'Short view: product image instead of the state symbol'],
                 ['type' => 'CheckBox', 'name' => 'KurzRaeume', 'caption' => 'Short view: rooms or mowing zones as buttons (with mode, suction level and start)'],
+                ['type' => 'Select', 'name' => 'RaumReihenfolge', 'caption' => 'Order of the room buttons', 'options' => [
+                    ['caption' => 'As delivered by the robot', 'value' => 0],
+                    ['caption' => 'Cleaning order from the app (where known)', 'value' => 1],
+                    ['caption' => 'Alphabetical', 'value' => 2],
+                ]],
+                ['type' => 'SelectColor', 'name' => 'KachelFarbe', 'caption' => 'Colour of selected buttons and Start (empty = standard blue)', 'allowTransparent' => true],
                 ['type' => 'Label', 'caption' => 'Show in the complete view:'],
                 ['type' => 'CheckBox', 'name' => 'KarteZeigen', 'caption' => 'Show map image (rooms or mowing zones to tap)'],
                 ['type' => 'CheckBox', 'name' => 'KachelRaeume', 'caption' => 'Rooms or mowing zones as buttons'],
@@ -2214,6 +2291,8 @@ class RoboHubGeraet extends IPSModule
                 ['type' => 'CheckBox', 'name' => 'KachelUebersicht', 'caption' => 'Overview (volume, rain, area so far …)'],
                 ['type' => 'CheckBox', 'name' => 'KachelTeile', 'caption' => 'Consumables'],
                 ['type' => 'CheckBox', 'name' => 'KachelDetails', 'caption' => 'Details (measured values and statistics)'],
+                ['type' => 'CheckBox', 'name' => 'TeileOffen', 'caption' => 'Always show all consumables (not only those due soon)'],
+                ['type' => 'CheckBox', 'name' => 'DetailsOffen', 'caption' => 'Always show the details expanded'],
                 ['type' => 'Label', 'caption' => 'Errors and warnings (e.g. water tank) are always shown. Hidden sections only leave the tile — variables and functions stay.'],
                 ['type' => 'CheckBox', 'name' => 'KarteNamen', 'caption' => 'Show room names in the map image (default — can also be switched per device in the tile)'],
                 ['type' => 'CheckBox', 'name' => 'KarteTeppich', 'caption' => 'Show carpets in the map'],

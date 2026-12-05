@@ -26,6 +26,12 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.61.0' => [
+            '• Tile: selection lists (mode, suction level, passes, settings) now open as a drop-down menu below the button instead of a row of buttons.',
+            '• Tile: started rooms stay highlighted until the cleaning is finished.',
+            '• Robot: new options for the tile — order of the room buttons (as delivered, cleaning order from the app, alphabetical), own colour for selected buttons and Start, consumables and details always expanded.',
+            '• Dreame/MOVA: the robot\'s dirty water tank no longer shows its hours left as a percentage (e.g. 30 % right after resetting).',
+        ],
         '0.60.2' => [
             '• Robot: the form shows below "Also provide the product image as a media object" whether and when the image was loaded — or why not.',
         ],

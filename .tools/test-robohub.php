@@ -556,7 +556,7 @@ FakeCloud::$props = [
     '2.2' => 0, '3.2' => 3, '4.2' => 35, '4.3' => 42, '4.4' => 1, '4.5' => 2, '4.23' => (5 << 16) | 0, '4.25' => 0,
     '9.2' => 88, '10.2' => 77, '11.1' => 66, '16.1' => 55, '18.1' => 44,
     '9.1' => 169, '10.1' => 69, '11.2' => 19, '16.2' => 0, '18.2' => 250,
-    '35.2' => 40, '35.1' => 120, '26.1' => 75, '26.2' => 300,
+    '35.2' => 40, '35.1' => 120, '26.1' => 300, '26.2' => 75,
     '27.1' => 0, '27.2' => 0, '27.3' => 2, '27.4' => 2, '28.1' => 20, '12.2' => 6000, '12.3' => 17, '12.4' => 950,
     '6.8' => '',
 ];
@@ -598,7 +598,7 @@ check('Filter-% von piid 1', variable(2000, 'Filter')['value'] === 66);
 check('Reststunden Sauger (Haupt/Seite/Filter/Sensoren/Mopp)', variable(2000, 'HauptbuersteRest')['value'] === 169.0 && variable(2000, 'SeitenbuersteRest')['value'] === 69.0 && variable(2000, 'FilterRest')['value'] === 19.0 && variable(2000, 'SensorenRest')['value'] === 0.0 && variable(2000, 'MoppRest')['value'] === 250.0);
 check('Sensoren 0 h bleibt 0 (kein Ausblenden echter Nullwerte)', variable(2000, 'SensorenRest') !== null);
 check('Abwasserauslassfilter: 35.2 = %, 35.1 = h', variable(2000, 'Abwasserfilter')['value'] === 40 && variable(2000, 'AbwasserfilterRest')['value'] === 120.0);
-check('Schmutzwasserbehälter: 26.1 = %, 26.2 = h', variable(2000, 'Schmutzwasserbehaelter')['value'] === 75 && variable(2000, 'SchmutzwasserbehaelterRest')['value'] === 300.0);
+check('Schmutzwasserbehälter: 26.2 = %, 26.1 = h (Tasshack)', variable(2000, 'Schmutzwasserbehaelter')['value'] === 75 && variable(2000, 'SchmutzwasserbehaelterRest')['value'] === 300.0);
 check('neuer Block hängt am Ende (Blocksperre-Indizes stabil)', (function () { $r = new ReflectionClass('RoboHubDreame'); $b = $r->getConstant('BLOECKE_SAUGER'); return $b[7] === [[26, 1], [26, 2], [35, 1]] && $b[8] === [[5, 1], [5, 2], [5, 3], [5, 4]] && $b[9] === [[7, 1]] && $b[10] === [[8, 2]] && end($b) === [[4, 50]] && $b[2][5] === [35, 2]; })());
 check('Saugstufe als schaltbare Auswahl', variable(2000, 'Saugstufe')['action'] === true && variable(2000, 'Saugstufe')['value'] === 1);
 check('Wassermenge entfällt bei Feuchte-Modell (28.1)', variable(2000, 'Wassermenge') === null);
@@ -943,8 +943,9 @@ function hook(RoboHubGeraet $g, array $get): string
 }
 check('Instanz ist eine Kachel (SetVisualizationType 1)', $geraet->visuTyp === 1);
 // Forum hbraun 144636/127: IPSViews WebView öffnet native Aufklapplisten nicht → eigene Auswahl aus Knöpfen.
-check('Kachel ohne <select> (IPSView-WebView), Auswahl über wahlKnopf/wahlListe', strpos((string)file_get_contents(__DIR__ . '/../RoboHubGeraet/module.html'), '<select') === false
-    && strpos((string)file_get_contents(__DIR__ . '/../RoboHubGeraet/module.html'), 'function wahlListe') !== false);
+check('Kachel ohne <select> (IPSView-WebView), Auswahl über wahlKnopf mit eigenem Aufklappmenü (mik 144995/33)', strpos((string)file_get_contents(__DIR__ . '/../RoboHubGeraet/module.html'), '<select') === false
+    && strpos((string)file_get_contents(__DIR__ . '/../RoboHubGeraet/module.html'), "'<div class=\"menue\">'") !== false
+    && strpos((string)file_get_contents(__DIR__ . '/../RoboHubGeraet/module.html'), 'wahlListe') === false);
 $k = kachelJson($geraet->GetVisualizationTile());
 check('Kachel liefert Daten an handleMessage()', is_array($k));
 check('Kachel: Zustand im Klartext', ($k['zustandText'] ?? '') !== '' && $k['eigen'] === false);
@@ -1015,6 +1016,20 @@ $raum = end($befehle);
 check('Kachel-Raumauswahl „3,5" startet beide Räume', json_decode($raum['params']['in'][1]['value'], true)['selects'] === [[3, 1, 1, 2, 1], [5, 1, 1, 2, 2]]);
 $letzte = json_decode((string)end($geraet->visu), true);
 check('Kachel bekommt Rückmeldung „gesendet"', strpos((string)($letzte['rueck'] ?? ''), 'gesendet') !== false);
+// Gestartete Räume bleiben markiert, bis die Reinigung vorbei ist (PN mik 144995/33).
+check('Laufende Räume: nach dem Start in der Kachel', ($letzte['laufend'] ?? null) === [3, 5], json_encode($letzte['laufend'] ?? null));
+$lrPruefen = new ReflectionMethod($geraet, 'laufendeRaeumePruefen');
+check('Laufende Räume: Station vor dem Losfahren beendet sie nicht', $lrPruefen->invoke($geraet, RoboHubModell::ZUSTAND_GELADEN) === [3, 5]);
+check('Laufende Räume: Reinigen und Mopp waschen zwischendurch halten sie', $lrPruefen->invoke($geraet, RoboHubModell::ZUSTAND_REINIGT) === [3, 5] && $lrPruefen->invoke($geraet, RoboHubModell::ZUSTAND_STATIONSARBEIT) === [3, 5]);
+check('Laufende Räume: zurück in der Station → vorbei', $lrPruefen->invoke($geraet, RoboHubModell::ZUSTAND_LAEDT) === [] && $geraet->ReadAttributeString('LaufendeRaeume') === '');
+$geraet->WriteAttributeString('LaufendeRaeume', json_encode(['ids' => [3], 't' => time() - 1000, 'gesehen' => false]));
+check('Laufende Räume: nie losgefahren → nach 15 min verworfen', $lrPruefen->invoke($geraet, RoboHubModell::ZUSTAND_GELADEN) === []);
+$sortieren = function (array $r, int $art, array $e): array { $m = new ReflectionMethod(RoboHubGeraet::class, 'raeumeSortieren'); return $m->invoke(null, $r, $art, $e); };
+$farbeHex = function (int $f): string { $m = new ReflectionMethod(RoboHubGeraet::class, 'farbeHex'); return $m->invoke(null, $f); };
+check('Raumreihenfolge: alphabetisch', array_column($sortieren([['id' => 1, 'name' => 'Küche'], ['id' => 2, 'name' => 'Bad'], ['id' => 3, 'name' => 'flur']], 2, []), 'id') === [2, 3, 1]);
+check('Raumreihenfolge: wie in der App, Räume ohne Angabe dahinter in alter Folge', array_column($sortieren([['id' => 1, 'name' => 'A'], ['id' => 2, 'name' => 'B'], ['id' => 3, 'name' => 'C'], ['id' => 4, 'name' => 'D']], 1, [3 => ['reihenfolge' => 1], 1 => ['reihenfolge' => 2], 2 => ['reihenfolge' => 0]]), 'id') === [3, 1, 2, 4]);
+check('Raumreihenfolge: Standard unverändert', array_column($sortieren([['id' => 2, 'name' => 'B'], ['id' => 1, 'name' => 'A']], 0, []), 'id') === [2, 1]);
+check('Knopffarbe: −1 = Standard, sonst #rrggbb', $farbeHex(-1) === '' && $farbeHex(0x00FF80) === '#00ff80' && $farbeHex(0) === '#000000');
 
 $seite = hook($geraet, []);
 $d = kachelJson($seite);

@@ -325,8 +325,8 @@ class RoboHubDreame implements RoboHubTreiber
         // Block AM ENDE: die Blocksperre (0.2.1) merkt sich Block-Indizes,
         // neue Blöcke dürfen die bestehenden Indizes nicht verschieben.
         [[9, 1], [10, 1], [11, 2], [16, 2], [18, 2]],
-        // Schmutzwasserbehälter am Roboter (ioBroker consumables.js: 26.1 %,
-        // 26.2 h) und Stunden des Abwasserauslassfilters (Tasshack: 35.1 h,
+        // Schmutzwasserbehälter am Roboter (Tasshack: 26.1 h, 26.2 %;
+        // ioBroker consumables.js andersherum, war bis 0.60 übernommen) und Stunden des Abwasserauslassfilters (Tasshack: 35.1 h,
         // 35.2 % steht schon in Block 2). Ebenfalls am Ende (Blocksperre).
         [[26, 1], [26, 2], [35, 1]],
         // Nicht stören (5.1 an/aus, 5.2/5.3 Zeiten; neuere Geräte stattdessen
@@ -736,8 +736,10 @@ PEM;
         // also live nicht unterscheidbar (siehe CLAUDE.md).
         $w['Abwasserfilter']             = isset($p['35.2']) ? (int)$p['35.2'] : null;
         $w['AbwasserfilterRest']         = isset($p['35.1']) ? (float)$p['35.1'] : null;
-        $w['Schmutzwasserbehaelter']     = isset($p['26.1']) ? (int)$p['26.1'] : null;
-        $w['SchmutzwasserbehaelterRest'] = isset($p['26.2']) ? (float)$p['26.2'] : null;
+        // 26 wie 35: Tasshack types.py ONBOARD_DIRTY_WATER_TANK_TIME_LEFT 26.1, _LEFT 26.2. Bis 0.60 andersherum
+        // (ioBroker) — nach dem Zurücksetzen zeigte der Behälter dann die Reststunden als „30 %" (PN mik 144995/34).
+        $w['Schmutzwasserbehaelter']     = isset($p['26.2']) ? (int)$p['26.2'] : null;
+        $w['SchmutzwasserbehaelterRest'] = isset($p['26.1']) ? (float)$p['26.1'] : null;
 
         if (isset($p['4.25'])) {
             $w['Station'] = [0 => 'Ready', 1 => RoboHubText::t('Washing'), 2 => 'Drying', 3 => RoboHubText::t('Robot returning'), 4 => 'Paused', 5 => RoboHubText::t('Filling water'), 6 => RoboHubText::t('Filling water'), 7 => RoboHubText::t('Returning to dry')][(int)$p['4.25']] ?? RoboHubText::t('State %s', (int)$p['4.25']);
