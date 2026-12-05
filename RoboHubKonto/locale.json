@@ -2081,7 +2081,11 @@
             "Alphabetical": "Alphabetisch",
             "Colour of selected buttons and Start (empty = standard blue)": "Farbe gewählter Knöpfe und von Start (leer = Standardblau)",
             "Always show all consumables (not only those due soon)": "Verbrauchsteile immer alle zeigen (nicht nur bald fällige)",
-            "Always show the details expanded": "Details immer aufgeklappt zeigen"
+            "Always show the details expanded": "Details immer aufgeklappt zeigen",
+            "Camera check is only available for Dreame and MOVA.": "Die Kameraprüfung gibt es nur für Dreame und MOVA.",
+            "Video service responds with HTTP %s.": "Der Videodienst antwortet mit HTTP %s.",
+            "Incomprehensible response from the video service.": "Unverständliche Antwort vom Videodienst.",
+            "• Dreame/MOVA: first step towards the camera image — ROBO_KameraPruefen checks whether the robot has a camera channel and whether the sign-in to the video service works. The camera stays off.": "• Dreame/MOVA: erster Schritt zum Kamerabild — ROBO_KameraPruefen prüft, ob der Roboter einen Kamera-Kanal hat und die Anmeldung beim Videodienst klappt. Die Kamera bleibt dabei aus."
         }
     }
 }

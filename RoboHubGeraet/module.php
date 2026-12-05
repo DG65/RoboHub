@@ -633,6 +633,20 @@ class RoboHubGeraet extends IPSModule
     }
 
     /** ROBO_Rohdaten($id): string — letzte Rohantwort des Herstellers (zur Fehlersuche). */
+    /**
+     * ROBO_KameraPruefen($id): string — Vorstufe Kamerabild (PN mik 144995/34), nur Dreame/MOVA: Kamera-Kanal
+     * des Roboters, Anmeldung beim Videodienst (Aliyun LinkVisual). Schaltet die Kamera NICHT ein, zeigt keine
+     * Schlüssel. Ergebnis als JSON zum Weitergeben.
+     */
+    public function KameraPruefen(): string
+    {
+        $antwort = $this->frageKonto(['Aktion' => 'kameraPruefen', 'Geraet' => $this->ReadPropertyString('GeraetID')]);
+        if (!$antwort['ok']) {
+            return '⛔ ' . $antwort['fehler'];
+        }
+        return (string)json_encode($antwort['daten'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    }
+
     public function Rohdaten(): string
     {
         $roh = $this->ReadAttributeString('LetzteRohdaten');

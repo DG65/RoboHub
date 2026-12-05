@@ -1682,6 +1682,12 @@ $auf = [];
 check('Kartenliste: curr_id wählt die Karte mit passender Nummer', (RoboHubDreame::aktuelleKarte($liste, 7, 'x', $auf)['map'] ?? '') === $kText(7) && strpos($auf['gewaehlt'], 'curr_id') !== false, json_encode($auf));
 check('Kartenliste: ohne curr_id wie bisher (first = 0)', (RoboHubDreame::aktuelleKarte($liste, null, 'x')['map'] ?? '') === $kText(3));
 check('Kartenliste: curr_id ohne Treffer → Rückfall', (RoboHubDreame::aktuelleKarte($liste, 9, 'x')['map'] ?? '') === $kText(3));
+// Kamera-Vorstufe: Aliyun-Signatur gegen die Vorlage (aliyun.py signed(), MIT) mit festen Werten nachgerechnet.
+$vk = function (array $kopf, string $name): string { foreach ($kopf as $z) { if (stripos($z, $name . ': ') === 0) { return substr($z, strlen($name) + 2); } } return ''; };
+[$kf, $bf] = RoboHubDreame::videoKopf('/api/prd/loginbyoauth.json', null, ['loginByOauthRequest' => '{"a":"x y/z","authCode":"abc"}'], '12345678-1234-4234-8234-1234567890AB', '1796470000123', 'Sat, 05 Dec 2026 10:00:00 GMT');
+check('Kamera: Aliyun-Signatur Formular = Vorlage', $vk($kf, 'X-Ca-Signature') === 'VdLvwKjO3P7kKnjddFZaV2Ogb9w=' && $bf === 'loginByOauthRequest=%7B%22a%22%3A%22x+y%2Fz%22%2C%22authCode%22%3A%22abc%22%7D', $vk($kf, 'X-Ca-Signature') . ' ' . $bf);
+[$kj, $bj] = RoboHubDreame::videoKopf('/account/createSessionByAuthCode', ['id' => 'X', 'params' => ['request' => ['appKey' => '33974273', 'authCode' => 's/1']], 'version' => '1.0.0'], null, '12345678-1234-4234-8234-1234567890AB', '1796470000123', 'Sat, 05 Dec 2026 10:00:00 GMT');
+check('Kamera: Aliyun-Signatur JSON = Vorlage', $vk($kj, 'X-Ca-Signature') === 'PGYySt34p6DgtNUl2G/ZVZd8hq4=' && $bj === '{"id":"X","params":{"request":{"appKey":"33974273","authCode":"s/1"}},"version":"1.0.0"}', $vk($kj, 'X-Ca-Signature'));
 check('Kartenliste: leer → null', RoboHubDreame::aktuelleKarte([], 1, 'x') === null);
 $fc = new FakeCloud('dreame');
 $push = $fc->pushLesen(json_encode(['did' => '5', 'data' => ['method' => 'properties_changed', 'params' => [['siid' => 6, 'piid' => 1, 'value' => $pText], ['siid' => 3, 'piid' => 1, 'value' => 50], ['did' => '777', 'siid' => 1, 'piid' => 4, 'value' => $tele]]]]));

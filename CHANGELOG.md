@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.61.1 (05.12.2026)
+
+- **Kamera-Vorstufe Dreame/MOVA** (PN mik 144995/34, Dietmar: „Wir machen Reverse Engineering“): `ROBO_KameraPruefen()`
+  prüft ohne Kamerastart (1) Kamera-Kanal = `iotId` im Feld `property` der Geräteliste (Tasshack protocol.py
+  `_stream_key`), (2) Freigabe-Code `dreame-smarthome/aliIot/getAuthCodeV3`, (3) Aliyun-Anmeldung `loginbyoauth` +
+  `createSessionByAuthCode` (iotToken). Ablauf nach felixsteghofer/dreame-live-camera `aliyun.py` (MIT, Port von
+  @apocaliss92/nodedreame, MIT). Signatur `videoKopf()` gegen die Vorlage mit festen Werten nachgerechnet (Prüfstand).
+  Antwort ohne Schlüssel/Token.
+
 ## 0.61.0 (05.12.2026)
 
 Wünsche aus PN mik 144995/33–35:

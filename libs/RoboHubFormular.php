@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.61.1' => [
+            '• Dreame/MOVA: first step towards the camera image — ROBO_KameraPruefen checks whether the robot has a camera channel and whether the sign-in to the video service works. The camera stays off.',
+        ],
         '0.61.0' => [
             '• Tile: selection lists (mode, suction level, passes, settings) now open as a drop-down menu below the button instead of a row of buttons.',
             '• Tile: started rooms stay highlighted until the cleaning is finished.',

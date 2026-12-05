@@ -2404,6 +2404,137 @@ PEM;
         return substr($text, 0, $gesamt);
     }
 
+    // =================================================================
+    // Kamera (Vorstufe): Kanal + Anmeldung beim Videodienst
+    // =================================================================
+
+    // Aliyun LinkVisual: öffentliche Kennung der Hersteller-App (kein Nutzer-Geheimnis). Ablauf nach
+    // felixsteghofer/dreame-live-camera aliyun.py (MIT, Port von @apocaliss92/nodedreame, MIT).
+    private const VIDEO_APP_KEY = '33974273';
+    private const VIDEO_APP_SECRET = '65a62f03ae5eda97af962fecc2e3efa6';
+    private const VIDEO_REGION = ['eu' => 'eu-central-1', 'de' => 'eu-central-1', 'ru' => 'eu-central-1', 'cn' => 'cn-shanghai', 'tw' => 'cn-shanghai', 'us' => 'us-west-1', 'sg' => 'ap-southeast-1', 'in' => 'ap-southeast-1'];
+
+    /**
+     * Prüft Schritt für Schritt, ob der Weg zum Kamerabild offen ist — ohne die Kamera einzuschalten:
+     * 1. Kamera-Kanal (iotId im Feld „property" der Geräteliste, Tasshack protocol.py _stream_key),
+     * 2. Freigabe-Code der Dreame-Cloud (getAuthCodeV3), 3. Anmeldung bei Aliyun (OA-Sitzung, iotToken).
+     * Keine Schlüssel/Token in der Antwort, nur ob es sie gibt.
+     */
+    public function kameraPruefen(array $buendel, array $geraet): array
+    {
+        $did = (string)$geraet['id'];
+        $erg = ['modell' => (string)($geraet['modell'] ?? ''), 'region' => (string)($buendel['region'] ?? '')];
+        try {
+            $eintrag = null;
+            foreach ($this->geraeteRoh($buendel) as $r) {
+                if ((string)($r['did'] ?? '') === $did) {
+                    $eintrag = $r;
+                }
+            }
+            $prop = is_string($eintrag['property'] ?? null) ? json_decode($eintrag['property'], true) : ($eintrag['property'] ?? null);
+            $iot = is_array($prop) ? (string)($prop['iotId'] ?? '') : '';
+            $erg['1_kanal'] = $iot !== '' ? 'ja (' . substr($iot, 0, 4) . '…, ' . strlen($iot) . ' Zeichen)' : 'nein';
+            $erg['1_felder'] = is_array($prop) ? array_keys($prop) : gettype($eintrag['property'] ?? null);
+        } catch (Throwable $e) {
+            $erg['1_kanal'] = 'Fehler: ' . $e->getMessage();
+            return $erg;
+        }
+        try {
+            $code = $this->api($buendel, '/dreame-smarthome/aliIot/getAuthCodeV3', ['os' => 'android'])['data'] ?? null;
+            $erg['2_freigabe'] = is_string($code) && $code !== '' ? 'ja' : 'leer (' . gettype($code) . ')';
+        } catch (Throwable $e) {
+            $erg['2_freigabe'] = 'Fehler: ' . $e->getMessage();
+            return $erg;
+        }
+        if (!is_string($code) || $code === '') {
+            return $erg;
+        }
+        $region = self::VIDEO_REGION[strtolower((string)($buendel['region'] ?? 'eu'))] ?? 'eu-central-1';
+        $erg['3_videoregion'] = $region;
+        try {
+            $risk = ['createIfNotExist' => 'true', 'sdkVersion' => '3.4.0.27', 'openaccountVersion' => '3.4.0.27', 'platformName' => 'iOS', 'netType' => 'wifi', 'brand' => 'Apple',
+                'USE_H5_NC' => 'true', 'deviceId' => self::uuid4(), 'locale' => 'en-US', 'platformVersion' => '26.5.2', 'platform' => 'iPhone', 'appKey' => self::VIDEO_APP_KEY,
+                'USE_OA_PWD_ENCRYPT' => 'true', 'model' => 'iPhone16,2', 'utdid' => substr(bin2hex(random_bytes(16)), 0, 20), 'appVersion' => '1895'];
+            $wert = json_encode(['riskControlInfo' => $risk, 'oauthPlateform' => 23, 'oauthAppKey' => self::VIDEO_APP_KEY, 'authCode' => $code], JSON_UNESCAPED_SLASHES);
+            $oa = $this->videoPost('living-account.' . $region . '.aliyuncs.com', '/api/prd/loginbyoauth.json', null, ['loginByOauthRequest' => $wert]);
+            $sid = $oa['data']['data']['loginSuccessResult']['sid'] ?? null;
+            $erg['3_aliyun_login'] = is_string($sid) && $sid !== '' ? 'ja' : 'nein (' . (string)($oa['data']['message'] ?? $oa['message'] ?? json_encode(array_keys($oa))) . ')';
+            if (!is_string($sid) || $sid === '') {
+                return $erg;
+            }
+            $s = $this->videoPost($region . '.api-iot.aliyuncs.com', '/account/createSessionByAuthCode', ['id' => strtoupper(self::uuid4()),
+                'params' => ['request' => ['appKey' => self::VIDEO_APP_KEY, 'authCode' => $sid, 'accountType' => 'OA_SESSION']],
+                'request' => ['apiVer' => '1.0.4', 'language' => 'en-US', 'appKey' => self::VIDEO_APP_KEY], 'version' => '1.0.0'], null);
+            $erg['3_iot_sitzung'] = isset($s['data']['iotToken']) ? 'ja' : 'nein (Code ' . json_encode($s['code'] ?? null) . ', ' . (string)($s['message'] ?? '') . ')';
+        } catch (Throwable $e) {
+            $erg['3_fehler'] = $e->getMessage();
+        }
+        return $erg;
+    }
+
+    /** Kopfzeilen + Rumpf für videoPost; Nonce/Zeit von außen, damit der Prüfstand gegen die Vorlage rechnen kann. */
+    public static function videoKopf(string $pfad, ?array $json, ?array $form, string $nonce, string $zeit, string $datum): array
+    {
+        $istJson = $json !== null;
+        $typ = $istJson ? 'application/json; charset=UTF-8' : 'application/x-www-form-urlencoded; charset=UTF-8';
+        $body = $istJson ? (string)json_encode($json, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : http_build_query((array)$form, '', '&', PHP_QUERY_RFC1738);
+        $md5 = $istJson ? base64_encode(md5($body, true)) : '';
+        $h = ['X-Ca-Key' => self::VIDEO_APP_KEY, 'X-Ca-Nonce' => $nonce, 'X-Ca-Timestamp' => $zeit, 'X-Ca-Version' => '1'];
+        if ($istJson) {
+            $h['X-Ca-Stage'] = 'RELEASE';
+        }
+        $namen = array_keys($h);
+        usort($namen, function (string $a, string $b): int { return strcmp(strtolower($a), strtolower($b)); });
+        $ressource = $pfad;
+        if ($form) {
+            $k = array_keys($form);
+            sort($k);
+            $ressource .= '?' . implode('&', array_map(function ($n) use ($form): string { return $n . '=' . $form[$n]; }, $k));
+        }
+        $signiert = "POST\napplication/json; charset=UTF-8\n" . $md5 . "\n" . $typ . "\n" . $datum . "\n";
+        foreach ($namen as $n) {
+            $signiert .= $n . ':' . $h[$n] . "\n";
+        }
+        $signiert .= $ressource;
+        $kopf = [];
+        foreach ($h as $n => $v) {
+            $kopf[] = $n . ': ' . $v;
+        }
+        $kopf[] = 'Content-Type: ' . $typ;
+        $kopf[] = 'Accept: application/json; charset=UTF-8';
+        $kopf[] = 'Date: ' . $datum;
+        $kopf[] = 'X-Ca-Signature: ' . base64_encode(hash_hmac('sha1', $signiert, self::VIDEO_APP_SECRET, true));
+        $kopf[] = 'X-Ca-Signature-Method: HmacSHA1';
+        $kopf[] = 'X-Ca-Signature-Headers: ' . implode(',', $namen);
+        if ($md5 !== '') {
+            $kopf[] = 'Content-MD5: ' . $md5;
+        }
+        return [$kopf, $body];
+    }
+
+    /** Signierter POST an Aliyun (API-Gateway, HmacSHA1 wie aliyun.py signed()). */
+    private function videoPost(string $host, string $pfad, ?array $json, ?array $form): array
+    {
+        [$kopf, $body] = self::videoKopf($pfad, $json, $form, strtoupper(self::uuid4()), (string)(int)round(microtime(true) * 1000), gmdate('D, d M Y H:i:s') . ' GMT');
+        [$status, $text] = $this->http('POST', 'https://' . $host . $pfad, $kopf, $body);
+        if ($status !== 200) {
+            throw new RoboHubFehler(RoboHubText::t('Video service responds with HTTP %s.', $status));
+        }
+        $j = json_decode((string)$text, true);
+        if (!is_array($j)) {
+            throw new RoboHubFehler(RoboHubText::t('Incomprehensible response from the video service.'));
+        }
+        return $j;
+    }
+
+    private static function uuid4(): string
+    {
+        $b = random_bytes(16);
+        $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
+        $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
+    }
+
     /** POST mit JSON an die Cloud-API, prüft code == 0. */
     private function api(array $buendel, string $pfad, array $daten): array
     {

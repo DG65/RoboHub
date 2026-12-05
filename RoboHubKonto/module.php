@@ -627,6 +627,14 @@ class RoboHubKonto extends IPSModule
             if ($aktion === 'zuruecksetzen') {
                 return $this->treiber()->zuruecksetzen($buendel, $geraet, (string)($anfrage['Teil'] ?? ''));
             }
+            if ($aktion === 'kameraPruefen') {
+                // Nur Dreame/MOVA (Kamera über Aliyun LinkVisual); Kamera bleibt aus.
+                $treiber = $this->treiber();
+                if (!method_exists($treiber, 'kameraPruefen')) {
+                    throw new RoboHubFehler(RoboHubText::t('Camera check is only available for Dreame and MOVA.'));
+                }
+                return $treiber->kameraPruefen($buendel, $geraet);
+            }
             if ($aktion === 'befehl') {
                 return $this->treiber()->befehl($buendel, $geraet, (string)($anfrage['Befehl'] ?? ''), (array)($anfrage['Parameter'] ?? []));
             }
