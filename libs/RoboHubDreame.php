@@ -2566,6 +2566,24 @@ PEM;
             return $erg;
         }
         $h = $kandidaten[0];
+        $erg['0_datei_muster'] = preg_replace('/[0-9]/', '9', (string)$h[5]);
+        // Weg A (Tasshack: Fähigkeit local_storage, r9547a hat sie): Datei liegt auf dem Roboter, Abruf über die
+        // Cloud-Brücke; Schlüssel per Aktion 14.1 (RSA-Austausch, ändert nichts am Roboter).
+        try {
+            $bin = $this->geraeteDatei($buendel, $did, (string)$h[5], 'obstacle');
+            $erg['0_foto_geraet'] = strlen($bin) . ' Byte, Anfang ' . bin2hex(substr($bin, 0, 8));
+            if ($bin !== '') {
+                $schluessel = $this->ressourcenSchluessel($buendel, $did);
+                $erg['0_schluessel'] = $schluessel === '' ? 'keiner' : 'ja (' . strlen($schluessel) . ' Zeichen)';
+                if ($schluessel !== '') {
+                    $erg['0_foto'] = self::fotoBeschreiben(self::geraeteFoto($bin, $schluessel), $bin);
+                    return $erg;
+                }
+            }
+        } catch (Throwable $e) {
+            $erg['0_foto_geraet'] = 'Fehler: ' . $e->getMessage();
+        }
+        // Weg B (ohne local_storage): Cloud-Speicher.
         $name = (string)$h[5] . ((string)$h[4] !== '' ? '-' . (string)$h[4] : '');
         $url = $this->api($buendel, '/dreame-user-iot/iotfile/getOss1dDownloadUrl', [
             'did' => $did, 'uid' => (string)($buendel['uid'] ?? ''), 'model' => $modell,
@@ -2577,11 +2595,84 @@ PEM;
         }
         [$status, $bin] = $this->http('GET', $url, ['Accept: */*'], null);
         if ($status !== 200 || $bin === '') {
-            $erg['0_foto'] = 'Datei nicht ladbar (HTTP ' . $status . ')';
+            $erg['0_foto'] = 'Cloud-Speicher: Datei nicht ladbar (HTTP ' . $status . ')';
             return $erg;
         }
         $erg['0_foto'] = self::fotoBeschreiben(self::hindernisFoto($bin, (string)$h[6]), $bin);
         return $erg;
+    }
+
+    /**
+     * Datei vom Roboter über die Cloud-Brücke (Tasshack protocol.py get_device_file): signierter Rumpf
+     * {did, uid, fileinfo, sign, timestamp}, sign = md5(signierText + ms + rlc-Schlüssel der Marke). Antwort = Rohdatei.
+     */
+    private function geraeteDatei(array $buendel, string $did, string $datei, string $art): string
+    {
+        $region = (string)($buendel['region'] ?? 'eu');
+        $ms = (int)round(microtime(true) * 1000);
+        $rumpf = self::signiert(['did' => $did, 'uid' => (string)($buendel['uid'] ?? ''),
+            'fileinfo' => json_encode(['filename' => $datei, 'type' => $art], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)],
+            $ms, self::MARKEN[$this->marke]['rlc']);
+        $headers = $this->basisHeader($region, (string)($buendel['country'] ?? 'DE'));
+        $headers[] = 'Content-Type: application/json';
+        $headers[] = 'Dreame-Auth: bearer ' . (string)($buendel['access_token'] ?? '');
+        [$status, $text] = $this->http('POST', $this->basisUrl($region) . '/file-bridge/user/getDeiviceFile', $headers,
+            (string)json_encode($rumpf, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        if ($status !== 200) {
+            throw new RoboHubFehler('Cloud-Brücke HTTP ' . $status . ': ' . mb_substr((string)$text, 0, 200));
+        }
+        $json = json_decode((string)$text, true);
+        if (is_array($json) && isset($json['code'])) {
+            throw new RoboHubFehler('Cloud-Brücke meldet ' . mb_substr((string)$text, 0, 200));
+        }
+        return (string)$text;
+    }
+
+    /** Signierter Rumpf wie Tasshack _signed/_spliced (nur flache Werte; Texte oben ohne JSON-Anführung). */
+    public static function signiert(array $werte, int $ms, string $cid): array
+    {
+        ksort($werte, SORT_STRING);
+        $teile = [];
+        foreach ($werte as $k => $v) {
+            $teile[] = $k . '=' . (is_bool($v) ? ($v ? 'true' : 'false') : ($v === null ? 'null' : (string)$v));
+        }
+        $werte['sign'] = md5(implode('&', $teile) . $ms . $cid);
+        $werte['timestamp'] = $ms;
+        return $werte;
+    }
+
+    /** AES-Schlüssel für Geräte-Ressourcen (Tasshack map.py get_aes_key): Aktion 14.1, piid 5 = öffentlicher RSA-Schlüssel. */
+    private function ressourcenSchluessel(array $buendel, string $did): string
+    {
+        $rsa = openssl_pkey_new(['private_key_bits' => 1024, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        if ($rsa === false) {
+            throw new RoboHubFehler('RSA-Schlüssel nicht erzeugbar');
+        }
+        $pem = (string)(openssl_pkey_get_details($rsa)['key'] ?? '');
+        $der = preg_replace('/-----[^-]+-----|\s+/', '', $pem);
+        $erg = $this->aktion($buendel, $did, 14, 1, [['piid' => 5, 'value' => $der]]);
+        $wert = (string)($erg['out'][0]['value'] ?? '');
+        if ($wert === '') {
+            return '';
+        }
+        return self::schluesselEntpacken($wert, $rsa);
+    }
+
+    /** Antwort von 14.1 → Schlüsseltext (URL-sicheres Base64 → RSA-OAEP-SHA1). */
+    public static function schluesselEntpacken(string $wert, $rsa): string
+    {
+        $bin = base64_decode(strtr($wert, '-_', '+/') . str_repeat('=', (4 - strlen($wert) % 4) % 4), true);
+        if ($bin === false || !openssl_private_decrypt($bin, $klar, $rsa, OPENSSL_PKCS1_OAEP_PADDING)) {
+            return '';
+        }
+        return (string)$klar;
+    }
+
+    /** Geräte-Foto entschlüsseln (Tasshack: AES-CBC, Schlüssel = md5-Hex des Schlüsseltexts, IV resources_aes_iv). */
+    public static function geraeteFoto(string $bin, string $schluessel): ?string
+    {
+        $klar = openssl_decrypt($bin, 'aes-256-cbc', md5($schluessel), OPENSSL_RAW_DATA, (string)base64_decode('YWViZjhjNTJlMjZhNDc2Nw=='));
+        return $klar === false || $klar === '' ? null : $klar;
     }
 
     /** Ein ai_obstacle-Eintrag lesbar, Schlüssel nur als Länge. */

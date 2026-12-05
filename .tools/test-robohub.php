@@ -1740,6 +1740,17 @@ $fotoBin = (string)shell_exec('openssl enc -aes-128-ecb -K ' . md5('k3y-123') . 
 unlink($fotoTmp);
 check('Hindernisfoto: Entschlüsselung = openssl', $fotoBin !== '' && RoboHubDreame::hindernisFoto($fotoBin, 'k3y-123') === $fotoKlar);
 check('Hindernisfoto: falscher Schlüssel → null', RoboHubDreame::hindernisFoto($fotoBin, 'anders') !== $fotoKlar);
+// Geräte-Fotos (0.63.2, Weg local_storage): Signatur gegen eigene Python-Nachbildung von Tasshacks _signed, AES-CBC gegen openssl.
+$sg = RoboHubDreame::signiert(['did' => '2066', 'uid' => 'U1', 'fileinfo' => json_encode(['filename' => '/a/b/obs_1.jpg', 'type' => 'obstacle'], JSON_UNESCAPED_SLASHES)], 1796480000123, 'EETjszu*XI5znHsI');
+check('Geräte-Datei: Signatur = Vorlage', $sg['sign'] === '2699d7af78da62a61dd013508586410a' && $sg['timestamp'] === 1796480000123, $sg['sign']);
+$fotoTmp = tempnam(sys_get_temp_dir(), 'rhfoto');
+file_put_contents($fotoTmp, $fotoKlar);
+$fotoBin = (string)shell_exec('openssl enc -aes-256-cbc -K ' . bin2hex(md5('abcDEF123')) . ' -iv ' . bin2hex('aebf8c52e26a4767') . ' -in ' . escapeshellarg($fotoTmp));
+unlink($fotoTmp);
+check('Geräte-Foto: AES-256-CBC = openssl', $fotoBin !== '' && RoboHubDreame::geraeteFoto($fotoBin, 'abcDEF123') === $fotoKlar);
+$rsa = openssl_pkey_new(['private_key_bits' => 1024, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+openssl_public_encrypt('Schl-123', $rsaBin, openssl_pkey_get_details($rsa)['key'], OPENSSL_PKCS1_OAEP_PADDING);
+check('Geräte-Schlüssel: RSA-OAEP, URL-sicheres Base64 ohne Polster', RoboHubDreame::schluesselEntpacken(rtrim(strtr(base64_encode($rsaBin), '+/', '-_'), '='), $rsa) === 'Schl-123');
 $hz = RoboHubDreame::hindernisZeile([1, 2, 134, 0.9, '1234', '/ali_dreame/x/obs.jpg', 'GEHEIMSCHLUESSEL', 0, 0, 0, 0, 2, 0]);
 check('Hindernis-Zeile: Typ/Bildstatus, Schlüssel nur als Länge', strpos($hz, 'Typ 134') !== false && strpos($hz, 'Bild 2') !== false && strpos($hz, 'GEHEIM') === false && strpos($hz, 'Schlüssel 16 Zeichen') !== false, $hz);
 $fc = new FakeCloud('dreame');

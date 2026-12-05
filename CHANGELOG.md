@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.63.2 (05.12.2026)
+
+- **Hindernisfotos vom Roboter (Weg `local_storage`)** — Live 0.63.1 an Barny II: Live-Rahmen trägt 20 `ai_obstacle`-Einträge
+  mit Bildstatus 2 (gespeicherte Karte hat das Feld nicht), Cloud-Speicher (`getOss1dDownloadUrl`) → HTTP 404. Tasshacks
+  Modelltabelle (DEVICE_INFO, eigener Leser) gibt r9547a/r95475 die Fähigkeit 88 `local_storage` → Datei über
+  `POST /file-bridge/user/getDeiviceFile` (signiert: md5(sortierte k=v + ms + rlc-Schlüssel), `fileinfo` als JSON-Text),
+  Schlüssel per Aktion 14.1 (piid 5 = öffentlicher RSA-1024-Schlüssel, Antwort RSA-OAEP-SHA1), Foto AES-256-CBC mit
+  md5-Hex des Schlüssels, IV `aebf8c52e26a4767`. Cloud-Speicher bleibt Rückfall. Ausgabe weiter nur Bildart/Größe.
+
 ## 0.63.1 (05.12.2026)
 
 - **Kamera-Prüfung: Hindernisfotos** — Tasshack (MIT) belegt einen Fotoweg ohne Videodienst: Kartenfeld `ai_obstacle`
