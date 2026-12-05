@@ -232,7 +232,7 @@ FakeXiaomi::$rpc = [];
 $t = $xr->Aktualisieren();
 check('Abruf lokal an die IP aus der Cloud, alle fünf Blöcke', array_slice(array_column(FakeXiaomi::$rpc, 1), 0, 5) === ["get_status", "get_consumable", "get_clean_summary", "get_dnd_timer", "get_sound_volume"]
     && FakeXiaomi::$rpc[0][0] === '192.168.1.50', $t . ' ' . json_encode(FakeXiaomi::$rpc));
-check('Zustand wie bei Roborock ausgewertet (lädt, Akku, Fläche, Lautstärke)', variable(6100, 'Laedt')['value'] === true && variable(6100, 'Akku')['value'] === 100
+check('Zustand wie bei Roborock ausgewertet (lädt bei 100 % = in der Station, Akku, Fläche, Lautstärke)', variable(6100, 'Laedt')['value'] === false && variable(6100, 'Zustand')['value'] === RoboHubModell::ZUSTAND_GELADEN && variable(6100, 'Akku')['value'] === 100
     && variable(6100, 'Flaeche')['value'] === 13 && variable(6100, 'Lautstaerke')['value'] === 80);
 FakeXiaomi::$rpc = [];
 $t = $xr->Starten();

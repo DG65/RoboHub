@@ -377,7 +377,8 @@ check('Roborock-Karte (in 3 Teilen, falsche Reihenfolge) auf der Kachel', strpos
 check('MQTT-Zugang = Referenz (md5-Ableitung)', $nutzer === '19648f94' && $pw === '234678ea854f199e' && $host === 'mqtt-eu-3.roborock.com' && $port === 8883);
 check('Topics rr/m/o bzw. rr/m/i mit duid', $abo === 'rr/m/o/user123/19648f94/abc123' && $ziel === 'rr/m/i/user123/19648f94/abc123');
 check('jede Anfrage trägt Endpunkt „87ItGWdb" und 32-stellige Nonce', count(array_filter(FakeRoborock::$rpc, function ($r) { return ($r[2]['endpoint'] ?? '') === '87ItGWdb' && strlen((string)($r[2]['nonce'] ?? '')) === 32; })) === 7);
-check('Zustand 8 = Lädt', variable(4100, 'Zustand')['value'] === RoboHubModell::ZUSTAND_LAEDT && variable(4100, 'ZustandRoh')['value'] === 'Lädt (8)');
+// Zustand 8 „Lädt" bei 100 % = In der Station, voll (Forum lugge 144636/222); Herstellerzustand bleibt „Lädt (8)".
+check('Zustand 8 bei 100 % = In der Station, nicht lädt', variable(4100, 'Zustand')['value'] === RoboHubModell::ZUSTAND_GELADEN && variable(4100, 'ZustandRoh')['value'] === 'Lädt (8)' && variable(4100, 'Laedt')['value'] === false);
 check('Akku 100, kein Fehler', variable(4100, 'Akku')['value'] === 100 && variable(4100, 'Fehler')['value'] === 'kein Fehler');
 check('Saugstufe 106 mit Auswahl der neuen Stufen', variable(4100, 'Saugstufe')['value'] === 106 && variable(4100, 'Saugstufe')['action']);
 check('Wassermenge 204 als Auswahl', variable(4100, 'Wassermenge')['value'] === 204);

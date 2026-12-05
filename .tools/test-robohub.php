@@ -1024,6 +1024,33 @@ check('Laufende Räume: Reinigen und Mopp waschen zwischendurch halten sie', $lr
 check('Laufende Räume: zurück in der Station → vorbei', $lrPruefen->invoke($geraet, RoboHubModell::ZUSTAND_LAEDT) === [] && $geraet->ReadAttributeString('LaufendeRaeume') === '');
 $geraet->WriteAttributeString('LaufendeRaeume', json_encode(['ids' => [3], 't' => time() - 1000, 'gesehen' => false]));
 check('Laufende Räume: nie losgefahren → nach 15 min verworfen', $lrPruefen->invoke($geraet, RoboHubModell::ZUSTAND_GELADEN) === []);
+// Kurzer Abstecher in einen anderen Zustand setzt „seit" nicht zurück (Forum lugge 144636/222: Saros 20 jede Nacht 3 s „Bereit").
+$uebernimm = new ReflectionMethod($geraet, 'uebernimm');
+$zVar = IPS_GetObjectIDByIdent('Zustand', $geraet->InstanceID);
+$geraet->WriteAttributeString('ZustandSeit', '');
+$GLOBALS['OBJ'][$zVar]['value'] = RoboHubModell::ZUSTAND_GELADEN;
+$GLOBALS['OBJ'][$zVar]['changed'] = time() - 5000;
+$uebernimm->invoke($geraet, ['werte' => ['Zustand' => RoboHubModell::ZUSTAND_BEREIT]]);
+$seitAbstecher = json_decode((string)$geraet->ReadAttributeString('ZustandSeit'), true)['seit'] ?? 0;
+$uebernimm->invoke($geraet, ['werte' => ['Zustand' => RoboHubModell::ZUSTAND_GELADEN]]);
+$zSeit = new ReflectionMethod($geraet, 'zustandSeit');
+check('Zustand-seit: Abstecher bekommt eigene Zeit, Rückkehr binnen 2 min behält die alte', abs($seitAbstecher - time()) <= 1 && $zSeit->invoke($geraet, $zVar) === time() - 5000,
+    $geraet->ReadAttributeString('ZustandSeit'));
+$m = json_decode((string)$geraet->ReadAttributeString('ZustandSeit'), true);
+$m['wechsel'] -= 300; $GLOBALS['OBJ'][$zVar]['changed'] -= 300;
+$geraet->WriteAttributeString('ZustandSeit', json_encode($m));
+$uebernimm->invoke($geraet, ['werte' => ['Zustand' => RoboHubModell::ZUSTAND_BEREIT]]);
+$m = json_decode((string)$geraet->ReadAttributeString('ZustandSeit'), true);
+$m['wechsel'] -= 300; $GLOBALS['OBJ'][$zVar]['changed'] -= 300;
+$geraet->WriteAttributeString('ZustandSeit', json_encode($m));
+$uebernimm->invoke($geraet, ['werte' => ['Zustand' => RoboHubModell::ZUSTAND_GELADEN]]);
+check('Zustand-seit: nach mehr als 2 min anderswo zählt die Rückkehr neu', abs($zSeit->invoke($geraet, $zVar) - time()) <= 1);
+$uebernimm->invoke($geraet, ['werte' => ['Zustand' => RoboHubModell::ZUSTAND_LAEDT, 'Akku' => 99, 'Laedt' => true]]);
+check('Lädt bei 99 % bleibt Lädt', (int)$geraet->GetValue('Zustand') === RoboHubModell::ZUSTAND_LAEDT);
+$uebernimm->invoke($geraet, ['werte' => ['Zustand' => RoboHubModell::ZUSTAND_LAEDT, 'Akku' => 100, 'Laedt' => true, 'ZustandRoh' => 'Lädt (8)']]);
+$kd = json_decode((new ReflectionMethod($geraet, 'kachelDaten'))->invoke($geraet, false, ''), true);
+check('Lädt bei 100 % = In der Station, nicht lädt, ohne „Lädt" in der Unterzeile', (int)$geraet->GetValue('Zustand') === RoboHubModell::ZUSTAND_GELADEN
+    && $geraet->GetValue('Laedt') === false && strpos((string)($kd['unterzeile'] ?? ''), 'Lädt') === false, (string)($kd['unterzeile'] ?? ''));
 $sortieren = function (array $r, int $art, array $e): array { $m = new ReflectionMethod(RoboHubGeraet::class, 'raeumeSortieren'); return $m->invoke(null, $r, $art, $e); };
 $farbeHex = function (int $f): string { $m = new ReflectionMethod(RoboHubGeraet::class, 'farbeHex'); return $m->invoke(null, $f); };
 check('Raumreihenfolge: alphabetisch', array_column($sortieren([['id' => 1, 'name' => 'Küche'], ['id' => 2, 'name' => 'Bad'], ['id' => 3, 'name' => 'flur']], 2, []), 'id') === [2, 3, 1]);

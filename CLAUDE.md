@@ -635,6 +635,10 @@
   baut neu auf, wenn `Mqtt.seit` ≥ 2 h 30 min (`DAUER_VORBEUGEND` 9000 s seit 0.59.1, alsk1 #194; vorher 9900), höchstens einmal je Zeitraum (Puffer
   `DauerVorbeugend`), direkt nach einer beantworteten Anfrage. python-roborock hat keinen solchen Takt (nur HealthManager +
   Abo-Leerlauf 60 s). Kein eigenes Roborock-Cloudkonto auf Dietmars Privat-Symcon → Wirkung nur über lugge prüfbar.
+- **Nächtlicher Abstecher + „Lädt“ bei 100 % (0.62.0, lugge #222):** Saros 20 meldet jede Nacht 03:26:17–19 für 3–4 s 3 „Bereit“,
+  dann wieder 8; „Erreichbar“ ~03:27 für 10–30 s weg (vermutlich Firmware-Neustart, unbelegt). In der Station dauerhaft 8 „Lädt“ auch
+  bei 100 % — 100 „Geladen“ kam nie. Gerät (herstellerneutral): 4 + Akku ≥ 100 → 5 + `Laedt` false; „seit“ übersteht Rückkehr binnen
+  120 s (`ZustandSeit`). Vorbeugender Neuaufbau (0.59.x) laut lugge erfolgreich: keine Ausfälle mehr im Archiv.
 - **Client Socket ist für Nutzer gesperrt** (GetConfigurationForParent): Notbehelf NIE „im Socket Geöffnet aus/an“ empfehlen
   (Fehler in Forum #181/#182, alsk1 #184). Seit 0.52.3 Knopf „🔁 Echtzeit jetzt neu verbinden“ (`EchtzeitNeuVersuchen`) immer
   sichtbar bei eingeschalteter Echtzeit; hebt Zertifikatssperre auf, Drosselpause (`EchtzeitPauseBis`) bewusst nicht.

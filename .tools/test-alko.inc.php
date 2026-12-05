@@ -114,11 +114,11 @@ FakeAlko::$reported = ['isConnected' => true, 'rssi' => -65, 'batteryLevel' => 1
     'rainDelay' => 30, 'operationTimeMowing' => 167602, 'operationTimeBlade' => 127640, 'mowingCycles' => 6670, 'chargingCycles' => 45434, 'remainingBladeLifetime' => 100,
     'mowingWindows' => $mitFenster, 'situationFlags' => ['chargerActive' => true, 'rainDetected' => false, 'rainAllowsMowing' => true]];
 $am->Aktualisieren();
-check('lädt, Akku 100, −65 dBm, Mähzeit 2793 h, Messer 2127,3 h, 6670 Zyklen, 45434 Ladezyklen, Messer 100 %, Regenverzögerung 30 min, kein Fehler (999)',
-    variable(10050, 'Zustand')['value'] === RoboHubModell::ZUSTAND_LAEDT && variable(10050, 'Akku')['value'] === 100 && variable(10050, 'WlanSignal')['value'] === -65
+check('lädt bei 100 % = in der Station, −65 dBm, Mähzeit 2793 h, Messer 2127,3 h, 6670 Zyklen, 45434 Ladezyklen, Messer 100 %, Regenverzögerung 30 min, kein Fehler (999)',
+    variable(10050, 'Zustand')['value'] === RoboHubModell::ZUSTAND_GELADEN && variable(10050, 'Akku')['value'] === 100 && variable(10050, 'WlanSignal')['value'] === -65
     && variable(10050, 'GesamtDauer')['value'] === 2793 && variable(10050, 'Messerlaufzeit')['value'] === 2127.3 && variable(10050, 'GesamtAnzahl')['value'] === 6670
     && variable(10050, 'Ladezyklen')['value'] === 45434 && variable(10050, 'Messer')['value'] === 100 && variable(10050, 'Regenverzoegerung')['value'] === '30 min'
-    && variable(10050, 'Fehler')['value'] === 'kein Fehler' && variable(10050, 'Laedt')['value'] === true);
+    && variable(10050, 'Fehler')['value'] === 'kein Fehler' && variable(10050, 'Laedt')['value'] === false);
 check('Wochenplan: nur aktive Fenster, mit Randmähen', strpos((string)variable(10050, 'Zeitplaene')['value'], 'Mo 07:00 · 180 min · mit Randmähen') !== false
     && strpos((string)variable(10050, 'Zeitplaene')['value'], 'Do 14:30 · 90 min') !== false && substr_count((string)variable(10050, 'Zeitplaene')['value'], ' min') === 2,
     (string)variable(10050, 'Zeitplaene')['value']);

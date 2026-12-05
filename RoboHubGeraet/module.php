@@ -38,6 +38,7 @@ class RoboHubGeraet extends IPSModule
 
     // Während einer Reinigung schneller nachsehen als im Ruhezustand.
     private const TAKT_AKTIV_S = 30;
+    private const ZUSTAND_KURZ_S = 120;   // kürzer gilt ein Zustand nur als Abstecher („seit" bleibt, lugge 144636/222)
 
     // Raumliste ändert sich selten (Karte), deshalb nur alle 6 h neu laden.
     private const RAEUME_ALTER_S = 6 * 3600;
@@ -121,6 +122,7 @@ class RoboHubGeraet extends IPSModule
         $this->RegisterAttributeInteger('OfflineSeit', 0);          // erster Abruf ohne Antwort des Roboters (0 = antwortet)
         $this->RegisterAttributeBoolean('OfflineGemeldet', false);  // Warnung „seit 24 h nicht erreichbar" schon geschrieben
         $this->RegisterAttributeString('LetzteRohdaten', '');
+        $this->RegisterAttributeString('ZustandSeit', '');           // seit wann der Zustand gilt, kurze Abstecher ausgenommen
         $this->registerFormAttributes();
 
         $this->RegisterTimer('Abruf', 0, 'ROBO_Aktualisieren($_IPS[\'TARGET\']);');
@@ -1362,6 +1364,15 @@ class RoboHubGeraet extends IPSModule
         }
         $this->produktBildPlanen(false);
         if (array_key_exists('Zustand', $werte) && $werte['Zustand'] !== null) {
+            // „Lädt" bei vollem Akku = in der Station, voll (Forum lugge 144636/222: Saros 20 meldet in der Station dauerhaft 8
+            // „Lädt", auch bei 100 %). Akku aus der Meldung, sonst der letzte bekannte (Echtzeit-Meldungen tragen ihn nicht immer).
+            $akku = array_key_exists('Akku', $werte) && $werte['Akku'] !== null ? (int)$werte['Akku'] : $this->wert('Akku');
+            $voll = self::zustandBeiVollemAkku((int)$werte['Zustand'], $akku === null ? null : (int)$akku);
+            if ($voll !== (int)$werte['Zustand']) {
+                $werte['Zustand'] = $voll;
+                $werte['Laedt'] = false;
+            }
+            $this->zustandSeitMerken((int)$werte['Zustand']);
             $this->SetValue('Zustand', (int)$werte['Zustand']);
             $this->laufendeRaeumePruefen((int)$werte['Zustand']);
         }
@@ -1961,7 +1972,7 @@ class RoboHubGeraet extends IPSModule
         'KachelUebersicht' => 'uebersicht', 'KachelTeile' => 'teile', 'KachelDetails' => 'details',
     ];
 
-    private const KACHEL_TEXTE = ['language code: en', 'charging', 'Currently not reachable', 'Display only — control not enabled for this page', 'Map', 'Station', 'Live · %s', 'Mow zone', 'Clean room', 'Mode as set', 'Suction level as set', 'Mowing %s', 'Cleaning %s', 'Mow %s', 'Clean %s', 'Schedules', 'Schedule off', 'Schedule on', 'on', 'off', 'Overview', 'Consumables', 'Reset %s', 'Yes, reset', 'No', 'Reset after replacing/cleaning', '%s more OK', 'All %s OK', 'less', 'As of %s', '%s sent …', 'sent', 'rejected', 'No connection to Symcon', 'Start', 'Pause', 'Locate', 'Room names in the map', 'Hide names', 'Show names', 'Enlarge map', 'Shrink map', 'Close', 'Settings', 'Details', 'Routines', 'Routine %s', 'Empty dustbin', 'Wash mop', 'Dry mop', 'Stop station task',
+    private const KACHEL_TEXTE = ['language code: en', 'charging', 'full', 'Currently not reachable', 'Display only — control not enabled for this page', 'Map', 'Station', 'Live · %s', 'Mow zone', 'Clean room', 'Mode as set', 'Suction level as set', 'Mowing %s', 'Cleaning %s', 'Mow %s', 'Clean %s', 'Schedules', 'Schedule off', 'Schedule on', 'on', 'off', 'Overview', 'Consumables', 'Reset %s', 'Yes, reset', 'No', 'Reset after replacing/cleaning', '%s more OK', 'All %s OK', 'less', 'As of %s', '%s sent …', 'sent', 'rejected', 'No connection to Symcon', 'Start', 'Pause', 'Locate', 'Room names in the map', 'Hide names', 'Show names', 'Enlarge map', 'Shrink map', 'Close', 'Settings', 'Details', 'Routines', 'Routine %s', 'Empty dustbin', 'Wash mop', 'Dry mop', 'Stop station task',
         'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey', '%s washes'];
 
     /**
@@ -1985,6 +1996,46 @@ class RoboHubGeraet extends IPSModule
         return $raeume;
     }
 
+    /** „Lädt" mit vollem Akku gilt als „In der Station" (voll). */
+    private static function zustandBeiVollemAkku(int $zustand, ?int $akku): int
+    {
+        return $zustand === RoboHubModell::ZUSTAND_LAEDT && $akku !== null && $akku >= 100 ? RoboHubModell::ZUSTAND_GELADEN : $zustand;
+    }
+
+    /**
+     * Merkt, seit wann der Zustand gilt („seit 11:37 Uhr" in der Kachel). Kehrt der Roboter binnen ZUSTAND_KURZ_S zum
+     * vorigen Zustand zurück, bleibt dessen Zeit stehen (Forum lugge 144636/222: Saros 20 meldet jede Nacht um 03:26 für
+     * 3 s „Bereit" und dann wieder „Lädt" — die Kachel zeigte danach „Lädt seit 03:26 Uhr"). Das Archiv bleibt unverändert.
+     */
+    private function zustandSeitMerken(int $neu): void
+    {
+        $zid = @IPS_GetObjectIDByIdent('Zustand', $this->InstanceID);
+        if ($zid === false) {
+            return;
+        }
+        $alt = (int)GetValue($zid);
+        if ($alt === $neu) {
+            return;
+        }
+        $jetzt = time();
+        $m = json_decode($this->ReadAttributeString('ZustandSeit'), true);
+        $m = is_array($m) ? $m : [];
+        $altSeit = (int)($m['seit'] ?? 0) ?: (int)IPS_GetVariable($zid)['VariableChanged'];
+        $seit = (isset($m['vorher']) && (int)$m['vorher'] === $neu && $jetzt - (int)($m['wechsel'] ?? 0) <= self::ZUSTAND_KURZ_S && (int)($m['vorherSeit'] ?? 0) > 0)
+            ? (int)$m['vorherSeit'] : $jetzt;
+        $this->WriteAttributeString('ZustandSeit', (string)json_encode(['seit' => $seit, 'vorher' => $alt, 'vorherSeit' => $altSeit, 'wechsel' => $jetzt]));
+    }
+
+    /** Seit wann der aktuelle Zustand gilt (0 = unbekannt). */
+    private function zustandSeit(int $zid): int
+    {
+        $m = json_decode($this->ReadAttributeString('ZustandSeit'), true);
+        $geaendert = (int)IPS_GetVariable($zid)['VariableChanged'];
+        $seit = is_array($m) ? (int)($m['seit'] ?? 0) : 0;
+        // Gemerkte Zeit nur, wenn sie zum letzten Wechsel der Variable passt (sonst z. B. von Hand gesetzt).
+        return ($seit > 0 && abs((int)($m['wechsel'] ?? 0) - $geaendert) <= 5) ? $seit : $geaendert;
+    }
+
     /** Farbwert des Formulars (SelectColor) als #rrggbb, '' für „Standard" (−1). */
     private static function farbeHex(int $farbe): string
     {
@@ -1998,10 +2049,12 @@ class RoboHubGeraet extends IPSModule
         $zustand = $this->wert('Zustand');
         $zustand = $zustand === null ? RoboHubModell::ZUSTAND_UNBEKANNT : (int)$zustand;
         $zid = @IPS_GetObjectIDByIdent('Zustand', $this->InstanceID);
-        $seit = ($zid !== false && $zustand !== RoboHubModell::ZUSTAND_UNBEKANNT) ? (int)IPS_GetVariable($zid)['VariableChanged'] : 0;
+        $seit = ($zid !== false && $zustand !== RoboHubModell::ZUSTAND_UNBEKANNT) ? $this->zustandSeit($zid) : 0;
         $roh = (string)($this->wert('ZustandRoh') ?? '');
         $unter = [];
-        if ($roh !== '' && strpos($roh, RoboHubModell::zustandsName($zustand, $klasse)) !== 0) {
+        // „Lädt (8)" bei 100 % zeigt RoboHub als „In der Station" — dann nicht „Lädt" darunter (lugge 144636/222).
+        $vollRoh = $zustand === RoboHubModell::ZUSTAND_GELADEN && strpos($roh, RoboHubModell::zustandsName(RoboHubModell::ZUSTAND_LAEDT, $klasse)) === 0;
+        if ($roh !== '' && !$vollRoh && strpos($roh, RoboHubModell::zustandsName($zustand, $klasse)) !== 0) {
             $unter[] = preg_replace('/\s*\(\d+\)$/', '', $roh);
         }
         if ($seit > 0) {

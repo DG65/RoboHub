@@ -2,6 +2,19 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.62.0 (05.12.2026)
+
+Forum lugge 144636/222 (Saros 20 Flow Complete): Kachel zeigte „Lädt seit 03:26 Uhr“ bei 100 %.
+
+- **„Lädt“ bei vollem Akku = „In der Station“** (alle Hersteller, `uebernimm()` → `zustandBeiVollemAkku()`): Saros 20 meldet
+  in der Station dauerhaft 8 „Lädt“, auch bei 100 % (100 „Geladen“ kommt nie). Zustand 4 + Akku ≥ 100 (aus der Meldung, sonst
+  letzter Wert) → 5, `Laedt` false. „Zustand (Hersteller)“ bleibt „Lädt (8)“, die Unterzeile der Kachel lässt es dann weg.
+  Kachel: „voll“ hinter 100 % ohne Laden. Treiber, die selbst 5 mit `Laedt` true melden (Ecovacs), bleiben unverändert.
+- **„seit“ übersteht kurze Abstecher** (`zustandSeitMerken()`, Attribut `ZustandSeit`, `ZUSTAND_KURZ_S` 120 s): Saros 20
+  springt jede Nacht 03:26:17–19 für 3–4 s auf 3 „Bereit“ und zurück auf 8 (Verlauf „Zustand (Hersteller)“ 25.11.–05.12.),
+  „Erreichbar“ fällt gegen 03:27 für 10–30 s — vermutlich nächtlicher Firmware-Neustart. Rückkehr in den vorigen Zustand
+  binnen 120 s → dessen alte Zeit. Archiv unverändert (echte Daten).
+
 ## 0.61.1 (05.12.2026)
 
 - **Kamera-Vorstufe Dreame/MOVA** (PN mik 144995/34, Dietmar: „Wir machen Reverse Engineering“): `ROBO_KameraPruefen()`

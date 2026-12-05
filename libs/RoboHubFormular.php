@@ -26,6 +26,10 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.62.0' => [
+            '• All vendors: "Charging" with a full battery (100 %) now shows as "Docked" and the tile says "full" instead of "charging"; the vendor state stays visible in "State (vendor)".',
+            '• Tile: a brief change of state that returns within 2 minutes no longer resets the time behind "since" (e.g. a robot that reports "Ready" for a few seconds every night).',
+        ],
         '0.61.1' => [
             '• Dreame/MOVA: first step towards the camera image — ROBO_KameraPruefen checks whether the robot has a camera channel and whether the sign-in to the video service works. The camera stays off.',
         ],
