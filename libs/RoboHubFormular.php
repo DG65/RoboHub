@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.62.2' => [
+            '• Dreame/MOVA: ROBO_KameraPruefen also lists the video-related fields of the device details (keys and tokens masked), to find out which video service a robot uses.',
+        ],
         '0.62.1' => [
             '• Dreame/MOVA: ROBO_KameraPruefen now reads the camera channel from the device details as well, not only from the device list.',
         ],

@@ -1715,6 +1715,9 @@ $vk = function (array $kopf, string $name): string { foreach ($kopf as $z) { if 
 check('Kamera: Aliyun-Signatur Formular = Vorlage', $vk($kf, 'X-Ca-Signature') === 'VdLvwKjO3P7kKnjddFZaV2Ogb9w=' && $bf === 'loginByOauthRequest=%7B%22a%22%3A%22x+y%2Fz%22%2C%22authCode%22%3A%22abc%22%7D', $vk($kf, 'X-Ca-Signature') . ' ' . $bf);
 [$kj, $bj] = RoboHubDreame::videoKopf('/account/createSessionByAuthCode', ['id' => 'X', 'params' => ['request' => ['appKey' => '33974273', 'authCode' => 's/1']], 'version' => '1.0.0'], null, '12345678-1234-4234-8234-1234567890AB', '1796470000123', 'Sat, 05 Dec 2026 10:00:00 GMT');
 check('Kamera: Aliyun-Signatur JSON = Vorlage', $vk($kj, 'X-Ca-Signature') === 'PGYySt34p6DgtNUl2G/ZVZd8hq4=' && $bj === '{"id":"X","params":{"request":{"appKey":"33974273","authCode":"s/1"}},"version":"1.0.0"}', $vk($kj, 'X-Ca-Signature'));
+$vh = (new ReflectionMethod(RoboHubDreame::class, 'videoHinweise'))->invoke(null, ['videoStatus' => '{"open":1,"tcToken":"geheim123"}', 'name' => 'Barny', 'featureCode' => 5, 'deviceInfo' => ['videoType' => 'xp2p', 'mainImage' => ['x' => 1]]]);
+check('Kamera-Prüfung: Video-Felder mit Wert, Geheimnisse maskiert, Fremdes weggelassen', ($vh['videoStatus.open'] ?? null) === '1' && ($vh['videoStatus.tcToken'] ?? '') === '*** (9 Zeichen)'
+    && ($vh['featureCode'] ?? null) === '5' && ($vh['deviceInfo.videoType'] ?? null) === 'xp2p' && !isset($vh['name']) && !isset($vh['deviceInfo.mainImage.x']), json_encode($vh));
 check('Kartenliste: leer → null', RoboHubDreame::aktuelleKarte([], 1, 'x') === null);
 $fc = new FakeCloud('dreame');
 $push = $fc->pushLesen(json_encode(['did' => '5', 'data' => ['method' => 'properties_changed', 'params' => [['siid' => 6, 'piid' => 1, 'value' => $pText], ['siid' => 3, 'piid' => 1, 'value' => 50], ['did' => '777', 'siid' => 1, 'piid' => 4, 'value' => $tele]]]]));

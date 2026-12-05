@@ -2444,6 +2444,9 @@ PEM;
                 }
             }
             $erg['1_info_felder'] = is_array($info) ? array_keys($info) : gettype($info);
+            // Hinweise auf den Videoweg (live 0.62.1: Barny II ohne iotId, also nicht Aliyun/LinkVisual). Nur Felder mit
+            // Video-/Kamera-/P2P-Bezug samt Wert (gekürzt), alles nach Schlüssel/Token/Geheimnis klingende maskiert.
+            $erg['1_video'] = is_array($info) ? self::videoHinweise($info) : [];
             $erg['1_kanal'] = $iot !== '' ? 'ja (' . substr($iot, 0, 4) . '…, ' . strlen($iot) . ' Zeichen)' : 'nein';
         } catch (Throwable $e) {
             $erg['1_kanal'] = 'Fehler: ' . $e->getMessage();
@@ -2523,6 +2526,33 @@ PEM;
     }
 
     /** Signierter POST an Aliyun (API-Gateway, HmacSHA1 wie aliyun.py signed()). */
+    /** Felder mit Video-Bezug aus den Gerätedetails (rekursiv), Werte gekürzt, Geheimnisse maskiert. */
+    private static function videoHinweise(array $daten, string $pfad = '', bool $erbt = false): array
+    {
+        $aus = [];
+        foreach ($daten as $k => $v) {
+            $name = $pfad === '' ? (string)$k : $pfad . '.' . $k;
+            if (is_string($v) && ($v[0] ?? '') === '{') {
+                $j = json_decode($v, true);
+                $v = is_array($j) ? $j : $v;
+            }
+            $passt = $erbt || (bool)preg_match('/video|camera|cam|stream|p2p|tencent|ali|iot|monitor|feature|permit/i', (string)$k);
+            if (is_array($v)) {
+                $aus += self::videoHinweise($v, $name, $passt);
+                continue;
+            }
+            if (!$passt) {
+                continue;
+            }
+            $text = is_bool($v) ? ($v ? 'true' : 'false') : (string)$v;
+            if (preg_match('/key|token|secret|psk|password|pwd|sign/i', (string)$k)) {
+                $text = $text === '' ? '' : '*** (' . strlen($text) . ' Zeichen)';
+            }
+            $aus[$name] = mb_substr($text, 0, 300);
+        }
+        return $aus;
+    }
+
     private function videoPost(string $host, string $pfad, ?array $json, ?array $form): array
     {
         [$kopf, $body] = self::videoKopf($pfad, $json, $form, strtoupper(self::uuid4()), (string)(int)round(microtime(true) * 1000), gmdate('D, d M Y H:i:s') . ' GMT');

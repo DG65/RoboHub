@@ -2,6 +2,13 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.62.2 (05.12.2026)
+
+- **Kamera-Prüfung: Videoweg erkennen** — Live 0.62.1 an Barny II: auch `device/info` hat in `property` nur `lwt`/`mac`, also
+  kein Aliyun-/LinkVisual-Kanal. `device/info` trägt aber `videoStatus`, `featureCode`/`featureCode2`, `deviceInfo` →
+  `videoHinweise()` listet Felder mit Video-/Kamera-/P2P-/Feature-Bezug samt Wert (300 Zeichen, rekursiv, JSON-Texte
+  aufgelöst), Schlüssel/Token/Geheimnisse nur als Länge. Ziel: Aliyun vs. Tencent-XP2P o. a. unterscheiden.
+
 ## 0.62.1 (05.12.2026)
 
 - **Kamera-Prüfung: Kanal aus device/info** — Live 0.62.0 an Barny II (r9547a): Freigabe-Code, Aliyun-Login und iotToken
