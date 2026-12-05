@@ -90,6 +90,10 @@ class RoboHubGeraet extends IPSModule
         $this->RegisterPropertyBoolean('KurzBild', false);
         $this->RegisterPropertyBoolean('KurzRaeume', false);
         $this->RegisterPropertyBoolean('BildMedium', false);
+        // 0.64.0 (PN mik 144995/38): neuestes Hindernisfoto als Medienobjekt; Liste mit Vorschaubildern für die Kachel.
+        $this->RegisterPropertyBoolean('HindernisMedium', false);
+        $this->RegisterAttributeString('Hindernisse', '[]');
+        $this->RegisterAttributeString('HindernisMediumId', '');
         $this->RegisterAttributeString('BildMediumQuelle', '');
         $this->RegisterAttributeString('ProduktBildStand', '');   // letzter Abruf fürs Formular (alsk1 144636/220)
         // 0.61.0 (PN mik 144995/33): Raumreihenfolge, Knopffarbe, Verbrauchsteile/Details offen, laufende Räume markiert.
@@ -191,6 +195,7 @@ class RoboHubGeraet extends IPSModule
         $this->raumEinstellungenVariable();
         $this->kartenBildPlanen();
         $this->produktBildPlanen(true);
+        $this->hindernisMedium();
         $this->teilVariable();
         // Teppich-Option geändert → Karte beim nächsten Abruf neu holen (das Bild entsteht im Konto).
         if ($this->ReadPropertyBoolean('KarteTeppich') !== $this->ReadAttributeBoolean('TeppichGeladen')) {
@@ -225,6 +230,11 @@ class RoboHubGeraet extends IPSModule
             case 'ProduktBild':
                 $this->SetTimerInterval('ProduktBild', 0);
                 $this->produktBildSchreiben();
+                return;
+            case 'HindernisFoto':
+                // Kachel tippt ein Vorschaubild an → Original nur an die Kachel(n), Daten bleiben unverändert.
+                $bild = $this->hindernisFotoVoll((string)$Value);
+                $this->UpdateVisualizationValue((string)json_encode(['foto' => ['id' => (string)$Value, 'bild' => $bild]]));
                 return;
             case 'KachelNach':
                 $this->SetTimerInterval('Kachel', 0);
@@ -1257,6 +1267,172 @@ class RoboHubGeraet extends IPSModule
         }
     }
 
+    // =================================================================
+    // Hindernisfotos (0.64.0, PN mik 144995/33+38): „Zuletzt erkannt“ in der Kachel, neuestes Foto als Medienobjekt
+    // =================================================================
+
+    /** So viele Hindernisse mit Foto behält der Roboter für die Kachel. */
+    private const HINDERNISSE_MAX = 3;
+
+    /**
+     * Hindernisliste aus dem Live-Rahmen: neue Einträge (neueste zuerst, höchstens HINDERNISSE_MAX) mit Foto holen,
+     * verkleinert ins Attribut „Hindernisse“, Originale im Puffer „HindernisVoll“. Nur, wenn Kachel-Abschnitt oder
+     * Medienobjekt eingeschaltet sind. Ein Eintrag, dessen Foto dreimal nicht kam, wird nicht mehr versucht.
+     */
+    private function hindernisseVerarbeiten(array $liste): void
+    {
+        if (!$this->ReadPropertyBoolean('KachelHindernisse') && !$this->ReadPropertyBoolean('HindernisMedium')) {
+            return;
+        }
+        $alt = json_decode($this->ReadAttributeString('Hindernisse'), true) ?: [];
+        $bekannt = array_column($alt, 'id');
+        $fehl = json_decode($this->GetBuffer('HindernisFehl'), true) ?: [];
+        $neu = [];
+        foreach (array_slice($liste, 0, self::HINDERNISSE_MAX) as $h) {
+            $id = (string)($h['id'] ?? '');
+            if ($id !== '' && !in_array($id, $bekannt, true) && (int)($fehl[$id] ?? 0) < 3) {
+                $neu[] = $h;
+            }
+        }
+        if ($neu === []) {
+            return;
+        }
+        $antwort = $this->frageKonto(['Aktion' => 'hindernisFotos', 'Geraet' => $this->ReadPropertyString('GeraetID'),
+            'Liste' => $neu, 'Schluessel' => $this->GetBuffer('FotoSchluessel')]);
+        if (!$antwort['ok']) {
+            $this->SendDebug('Hindernisfotos', (string)$antwort['fehler'], 0);
+            return;
+        }
+        $d = (array)$antwort['daten'];
+        if ((string)($d['schluessel'] ?? '') !== '') {
+            $this->SetBuffer('FotoSchluessel', (string)$d['schluessel']);
+        }
+        $voll = json_decode($this->GetBuffer('HindernisVoll'), true) ?: [];
+        foreach ($neu as $h) {
+            $id = (string)$h['id'];
+            $b64 = (string)($d['fotos'][$id] ?? '');
+            $jpeg = $b64 !== '' ? (string)base64_decode($b64) : '';
+            if ($jpeg === '') {
+                $fehl[$id] = (int)($fehl[$id] ?? 0) + 1;
+                continue;
+            }
+            $voll[$id] = $b64;
+            $alt[] = ['id' => $id, 'typ' => (int)($h['typ'] ?? 0), 'art' => (string)($h['art'] ?? 'Obstacle'), 'zeit' => (int)($h['zeit'] ?? 0),
+                'datei' => (string)($h['datei'] ?? ''), 'schluessel' => (string)($h['schluessel'] ?? ''), 'klein' => self::vorschauBild($jpeg)];
+        }
+        usort($alt, fn ($a, $b) => [(int)$b['zeit'], (string)$b['id']] <=> [(int)$a['zeit'], (string)$a['id']]);
+        $alt = array_slice($alt, 0, self::HINDERNISSE_MAX);
+        $voll = array_intersect_key($voll, array_flip(array_column($alt, 'id')));
+        $this->WriteAttributeString('Hindernisse', (string)json_encode($alt));
+        $this->SetBuffer('HindernisVoll', (string)json_encode($voll));
+        $this->SetBuffer('HindernisFehl', (string)json_encode(array_slice($fehl, -50, null, true)));
+        $this->hindernisMedium();
+        $this->kachelAktualisieren();
+    }
+
+    /** Vorschaubild für die Kachel: höchstens 240 px breit, JPEG; ohne GD das Original. Rückgabe base64. */
+    public static function vorschauBild(string $jpeg): string
+    {
+        if (!function_exists('imagecreatefromstring')) {
+            return base64_encode($jpeg);
+        }
+        $bild = @imagecreatefromstring($jpeg);
+        if ($bild === false) {
+            return base64_encode($jpeg);
+        }
+        if (imagesx($bild) > 240) {
+            $klein = imagescale($bild, 240);
+            imagedestroy($bild);
+            $bild = $klein;
+        }
+        ob_start();
+        imagejpeg($bild, null, 72);
+        $aus = (string)ob_get_clean();
+        imagedestroy($bild);
+        return base64_encode($aus);
+    }
+
+    /** Hindernisse für Kachel/Seite (ohne Dateiname und Schlüssel). */
+    private function kachelHindernisse(): array
+    {
+        $aus = [];
+        foreach (json_decode($this->ReadAttributeString('Hindernisse'), true) ?: [] as $h) {
+            $aus[] = ['id' => (string)$h['id'], 'art' => RoboHubText::t((string)$h['art']), 'zeit' => (int)$h['zeit'],
+                'klein' => 'data:image/jpeg;base64,' . (string)$h['klein']];
+        }
+        return $aus;
+    }
+
+    /** Originalfoto (data-URI) zu einem gemerkten Hindernis: aus dem Puffer, sonst noch einmal vom Roboter. */
+    private function hindernisFotoVoll(string $id): ?string
+    {
+        $eintrag = null;
+        foreach (json_decode($this->ReadAttributeString('Hindernisse'), true) ?: [] as $h) {
+            if ((string)$h['id'] === $id) {
+                $eintrag = $h;
+            }
+        }
+        if ($eintrag === null) {
+            return null;   // nur gemerkte Hindernisse (Positivliste)
+        }
+        $voll = json_decode($this->GetBuffer('HindernisVoll'), true) ?: [];
+        $b64 = (string)($voll[$id] ?? '');
+        if ($b64 === '') {
+            $antwort = $this->frageKonto(['Aktion' => 'hindernisFotos', 'Geraet' => $this->ReadPropertyString('GeraetID'),
+                'Liste' => [$eintrag], 'Schluessel' => $this->GetBuffer('FotoSchluessel')]);
+            if (!$antwort['ok']) {
+                $this->SendDebug('Hindernisfotos', (string)$antwort['fehler'], 0);
+                return null;
+            }
+            $b64 = (string)($antwort['daten']['fotos'][$id] ?? '');
+            if ((string)($antwort['daten']['schluessel'] ?? '') !== '') {
+                $this->SetBuffer('FotoSchluessel', (string)$antwort['daten']['schluessel']);
+            }
+            if ($b64 === '') {
+                return null;
+            }
+            $voll[$id] = $b64;
+            $this->SetBuffer('HindernisVoll', (string)json_encode($voll));
+        }
+        return 'data:image/jpeg;base64,' . $b64;
+    }
+
+    /** Option HindernisMedium: neuestes Hindernisfoto als Medienobjekt „Hindernisfoto“ (Ident HindernisBild); aus → entfernen. */
+    private function hindernisMedium(): void
+    {
+        $mid = @IPS_GetObjectIDByIdent('HindernisBild', $this->InstanceID);
+        $da = $mid !== false && IPS_MediaExists((int)$mid);
+        if (!$this->ReadPropertyBoolean('HindernisMedium')) {
+            if ($da) {
+                IPS_DeleteMedia((int)$mid, true);
+            }
+            return;
+        }
+        $liste = json_decode($this->ReadAttributeString('Hindernisse'), true) ?: [];
+        $id = (string)($liste[0]['id'] ?? '');
+        if ($id === '' || ($da && $this->ReadAttributeString('HindernisMediumId') === $id)) {
+            return;
+        }
+        // Original aus dem Puffer, nach einem Neustart noch einmal vom Roboter.
+        $uri = $this->hindernisFotoVoll($id);
+        if ($uri === null) {
+            return;
+        }
+        $b64 = substr($uri, strlen('data:image/jpeg;base64,'));
+        if (!$da) {
+            $mid = IPS_CreateMedia(MEDIATYPE_IMAGE);
+            IPS_SetParent($mid, $this->InstanceID);
+            IPS_SetIdent($mid, 'HindernisBild');
+            IPS_SetName($mid, RoboHubText::t('Obstacle photo'));
+            IPS_SetPosition($mid, 92);
+            IPS_SetMediaCached($mid, true);
+            IPS_SetMediaFile($mid, 'media/robohub-hindernis-' . $this->InstanceID . '.jpg', false);
+            $this->SendDebug('Hindernisfotos', 'Medienobjekt ' . $mid . ' angelegt', 0);
+        }
+        IPS_SetMediaContent((int)$mid, $b64);
+        $this->WriteAttributeString('HindernisMediumId', $id);
+    }
+
     private function kachelKarte(): ?array
     {
         if (!$this->ReadPropertyBoolean('KarteZeigen')) {
@@ -1477,6 +1653,13 @@ class RoboHubGeraet extends IPSModule
         $d = (array)$antwort['daten'];
         $this->raumEinstellungenMerken($d, 'liveKarte');
         $this->raumEinstellungenVariable();
+        if (isset($d['hindernisse']) && is_array($d['hindernisse'])) {
+            try {
+                $this->hindernisseVerarbeiten($d['hindernisse']);
+            } catch (Throwable $e) {
+                $this->SendDebug('Hindernisfotos', $e->getMessage(), 0);
+            }
+        }
         if ((string)($d['bild'] ?? '') === '') {
             return RoboHubText::t('ℹ️ No current map delivered.');
         }
@@ -1950,6 +2133,12 @@ class RoboHubGeraet extends IPSModule
             echo json_encode(['ok' => strpos($text, '⛔') !== 0, 'text' => $text], JSON_UNESCAPED_UNICODE);
             return;
         }
+        if (isset($_GET['foto'])) {
+            $this->kopf('application/json');
+            $id = (string)$_GET['foto'];
+            echo json_encode(['foto' => ['id' => $id, 'bild' => $darf ? $this->hindernisFotoVoll($id) : null]]);
+            return;
+        }
         if (isset($_GET['json'])) {
             $this->kopf('application/json');
             echo $this->kachelDaten(true, $darf ? $key : '');
@@ -1974,11 +2163,11 @@ class RoboHubGeraet extends IPSModule
     /** Abschnitte der Kachel, die sich im Formular ausblenden lassen: Eigenschaft => Schlüssel in der Kachel. */
     private const KACHEL_ABSCHNITTE = [
         'KachelRaeume' => 'raeume', 'KachelStation' => 'station', 'KachelProgramme' => 'programme', 'KachelZeitplaene' => 'zeitplaene',
-        'KachelUebersicht' => 'uebersicht', 'KachelTeile' => 'teile', 'KachelDetails' => 'details',
+        'KachelUebersicht' => 'uebersicht', 'KachelTeile' => 'teile', 'KachelDetails' => 'details', 'KachelHindernisse' => 'hindernisse',
     ];
 
     private const KACHEL_TEXTE = ['language code: en', 'charging', 'full', 'Currently not reachable', 'Display only — control not enabled for this page', 'Map', 'Station', 'Live · %s', 'Mow zone', 'Clean room', 'Mode as set', 'Suction level as set', 'Mowing %s', 'Cleaning %s', 'Mow %s', 'Clean %s', 'Schedules', 'Schedule off', 'Schedule on', 'on', 'off', 'Overview', 'Consumables', 'Reset %s', 'Yes, reset', 'No', 'Reset after replacing/cleaning', '%s more OK', 'All %s OK', 'less', 'As of %s', '%s sent …', 'sent', 'rejected', 'No connection to Symcon', 'Start', 'Pause', 'Locate', 'Room names in the map', 'Hide names', 'Show names', 'Enlarge map', 'Shrink map', 'Close', 'Settings', 'Details', 'Routines', 'Routine %s', 'Empty dustbin', 'Wash mop', 'Dry mop', 'Stop station task',
-        'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey', '%s washes', 'Camera'];
+        'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey', '%s washes', 'Camera', 'Recently detected', 'Loading photo …', 'Photo not available in full size'];
 
     /**
      * Raumknöpfe ordnen (PN mik 144995/33): 0 wie vom Roboter geliefert, 1 nach der Reinigungsreihenfolge
@@ -2185,6 +2374,8 @@ class RoboHubGeraet extends IPSModule
             'detailsOffen' => $this->ReadPropertyBoolean('DetailsOffen'),
             // Eigene Seite ist ohne Anmeldung erreichbar → Kameraadresse nur mit freigegebener Bedienung und gültigem Schlüssel.
             'kamera'      => (!$eigen || $key !== '') ? $this->kachelKamera() : null,
+            // Hindernisfotos zeigen die Wohnung → auf der eigenen Seite ebenso nur mit Schlüssel.
+            'hindernisse' => (!$eigen || $key !== '') ? $this->kachelHindernisse() : [],
             'zeigen'      => array_combine(array_values(self::KACHEL_ABSCHNITTE), array_map(function (string $p): bool { return $this->ReadPropertyBoolean($p); }, array_keys(self::KACHEL_ABSCHNITTE))),
             // Hervorgehobener Knopf: der, der gerade naheliegt (bei Fehlern keiner).
             'befehle'     => $this->bekannteBefehle(),
@@ -2382,6 +2573,7 @@ class RoboHubGeraet extends IPSModule
                 ['type' => 'CheckBox', 'name' => 'KachelUebersicht', 'caption' => 'Overview (volume, rain, area so far …)'],
                 ['type' => 'CheckBox', 'name' => 'KachelTeile', 'caption' => 'Consumables'],
                 ['type' => 'CheckBox', 'name' => 'KachelDetails', 'caption' => 'Details (measured values and statistics)'],
+                ['type' => 'CheckBox', 'name' => 'KachelHindernisse', 'caption' => 'Recently detected obstacles with photo (Dreame/MOVA)'],
                 ['type' => 'CheckBox', 'name' => 'TeileOffen', 'caption' => 'Always show all consumables (not only those due soon)'],
                 ['type' => 'CheckBox', 'name' => 'DetailsOffen', 'caption' => 'Always show the details expanded'],
                 ['type' => 'Label', 'caption' => 'Errors and warnings (e.g. water tank) are always shown. Hidden sections only leave the tile — variables and functions stay.'],
@@ -2391,6 +2583,8 @@ class RoboHubGeraet extends IPSModule
                 ['type' => 'CheckBox', 'name' => 'LiveKarte', 'caption' => 'Live map while working (driven path and robot position; vacuums every 30 s, mowers every 60 s)'],
                 ['type' => 'CheckBox', 'name' => 'KarteMedium', 'caption' => 'Also provide the map as an image (media object)'],
                 ['type' => 'Label', 'name' => 'KarteMediumHint', 'caption' => 'Creates the media object "Map" below this robot: rooms, dock, driven path, robot and – if switched on above – room names, transparent outside the map. Fixed scale of 80 pixels per metre, so several maps (e.g. floors) match in IPSView at original size. Updated at most every 3 seconds; switching off removes it again.'],
+                ['type' => 'CheckBox', 'name' => 'HindernisMedium', 'caption' => 'Also provide the newest obstacle photo as a media object'],
+                ['type' => 'Label', 'name' => 'HindernisMediumHint', 'caption' => 'Dreame/MOVA with obstacle photos switched on in the app: while working, the robot photographs obstacles (sock, cable, shoes …). RoboHub fetches the photos of the three newest with the live map (option above) and shows them under "Recently detected" in the tile; with this option the newest one additionally as the media object "Obstacle photo" below this robot. Switching off removes it again.'],
                 ['type' => 'CheckBox', 'name' => 'PositionVariablen', 'caption' => 'Provide the robot position as variables'],
                 ['type' => 'Label', 'name' => 'PositionVariablenHint', 'caption' => 'Creates "Position X" and "Position Y" in metres from the top left corner of the map image (the same corner as in the media object "Map"; × 80 = its pixel) and "Heading" (0° = right, counter-clockwise). While working they follow the robot — e.g. to move an icon across your own floor plan in IPSView.'],
                 ['type' => 'Label', 'caption' => RoboHubText::t('IPSView or browser: create a WebView element in IPSView and enter http://<Symcon-IP>:3777%s as the address. The page refreshes itself every 15 seconds.', $this->hookPfad())],

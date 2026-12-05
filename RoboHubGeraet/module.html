@@ -117,6 +117,13 @@ body.eigenbg{background:var(--seite);border-radius:12px}
 .gross .flaeche img{cursor:zoom-out}
 .gross .ort{font-size:.85em}
 .grossstart{margin-top:.6em}
+/* Zuletzt erkannt (0.64.0): Vorschaubilder der Hinderniserkennung, Antippen zeigt das Foto groß. */
+.hfotos{display:flex;gap:.5em}
+.hfoto{flex:1 1 0;min-width:0;max-width:12em;background:none;border:none;padding:0;color:var(--fg);text-align:left;cursor:zoom-in}
+.hfoto img{display:block;width:100%;aspect-ratio:5/3;object-fit:cover;border-radius:.6em;background:var(--fl)}
+.hfoto span{display:block;font-size:.75em;margin-top:.25em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hfoto small{display:block;font-size:.7em;color:var(--fg2)}
+.grossfoto img{display:block;width:100%;max-height:calc(100vh - 56px - 7em);object-fit:contain;border-radius:.8em;background:#000}
 </style>
 </head>
 <body>
@@ -160,6 +167,8 @@ var STATIONSBEFEHLE = [[6, 'trash-can', '🗑️', 'Empty dustbin'], [7, 'faucet
 var daten = null, gewaehlt = [], alleTeile = false, rueck = '', bildFehlt = false, rueckfrage = '', detailsOffen = false;
 // Karte groß: antippen vergrößert sie auf die ganze Kachel (Forum kronos 144636/101).
 var grossKarte = false;
+// Groß gezeigtes Hindernisfoto {id, art, zeit, bild, laedt, fehlt} oder null.
+var grossFoto = null;
 // Läuft ein Befehl, sind die Befehlsknöpfe gesperrt: der Roboter nimmt (z. B. iRobot) nur eine
 // Verbindung an, ein zweiter Klick lief sonst in einen Fehler (Forum Thilo 24.10.2026).
 var befehlLaeuft = false, befehlUhr = null;
@@ -344,7 +353,34 @@ function raeumeBlock(d, bedienbar, klein) {
 }
 
 function karteGross(an) { grossKarte = an; zeichnen(); }
-document.addEventListener('keydown', function (e) { if (grossKarte && e.key === 'Escape') { karteGross(false); } });
+document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') { return; } if (grossFoto) { fotoGross(null); } else if (grossKarte) { karteGross(false); } });
+
+// Zuletzt erkannt: Uhrzeit (heute) bzw. Tag + Uhrzeit.
+function fotoZeit(t) {
+  if (!t) { return ''; }
+  var z = new Date(t * 1000), loc = deutsch() ? 'de-DE' : 'en-GB', uhr = z.toLocaleTimeString(loc, {hour: '2-digit', minute: '2-digit'});
+  return z.toDateString() === new Date().toDateString() ? uhr : z.toLocaleDateString(loc, {day: '2-digit', month: '2-digit'}) + ' ' + uhr;
+}
+// Vorschaubild antippen → groß zeigen (erst die Vorschau, dann das Original vom Modul).
+function fotoGross(i) {
+  var h = i == null ? null : (daten.hindernisse || [])[i];
+  if (!h) { grossFoto = null; zeichnen(); return; }
+  grossFoto = {id: h.id, art: h.art, zeit: h.zeit, bild: h.klein, laedt: true, fehlt: false};
+  zeichnen();
+  if (!daten.eigen && typeof requestAction === 'function') { requestAction('HindernisFoto', h.id); return; }
+  fetch(daten.hook + '?foto=' + encodeURIComponent(h.id) + '&key=' + encodeURIComponent(daten.key || ''))
+    .then(function (r) { return r.text(); }).then(handleMessage)
+    .catch(function () { if (grossFoto) { grossFoto.laedt = false; zeichnen(); } });
+}
+function hindernisBlock(d) {
+  var hs = d.hindernisse || [];
+  if (!hs.length || !zeigt('hindernisse')) { return ''; }
+  return '<div class="block"><p class="abschnitt">' + sym('camera-cctv', '📷') + ' ' + T('Recently detected') + '</p><div class="hfotos">'
+    + hs.map(function (h, i) {
+      return '<button class="hfoto" onclick="fotoGross(' + i + ')" title="' + esc(h.art) + '"><img src="' + esc(h.klein) + '" alt="' + esc(h.art) + '">'
+        + '<span>' + esc(h.art) + '</span><small>' + esc(fotoZeit(h.zeit)) + '</small></button>';
+    }).join('') + '</div></div>';
+}
 
 // Gestartete Räume, bis die Reinigung vorbei ist (Modul führt die Liste, PN mik 144995/33).
 function laeuft(id) { return !!(daten && (daten.laufend || []).indexOf(id) >= 0); }
@@ -465,6 +501,7 @@ function zeichnenInnen() {
     }
     r += '</div>';
   }
+  r += hindernisBlock(d);
   if ((d.info || []).length && zeigt('uebersicht')) {
     r += '<div class="block"><p class="abschnitt">' + T('Overview') + '</p><div class="info">' + d.info.map(function (t) { return '<span>' + textSym(t) + '</span>'; }).join('') + '</div></div>';
   }
@@ -503,6 +540,13 @@ function zeichnenInnen() {
     r += '</div>';
   }
   var f = d.stand ? '<div class="fuss">' + T('As of %s', esc(d.stand)) + '</div>' : '';
+  if (grossFoto) {
+    document.getElementById('app').innerHTML = '<div class="gross grossfoto"><div class="grosskopf"><b>' + esc(grossFoto.art) + ' · ' + esc(fotoZeit(grossFoto.zeit)) + '</b>'
+      + '<button class="mini" onclick="fotoGross(null)">' + sym('circle-xmark', '✕') + ' ' + T('Close') + '</button></div>'
+      + '<img src="' + esc(grossFoto.bild) + '" alt="' + esc(grossFoto.art) + '" onclick="fotoGross(null)">'
+      + '<div class="meldung">' + (grossFoto.laedt ? T('Loading photo …') : (grossFoto.fehlt ? T('Photo not available in full size') : '')) + '</div></div>';
+    return;
+  }
   if (grossKarte && kt) {
     document.getElementById('app').innerHTML = '<div class="gross"><div class="grosskopf"><b>' + T('Map') + '</b>'
       + '<button class="mini" onclick="karteGross(false)">' + sym('circle-xmark', '✕') + ' ' + T('Close') + '</button></div>' + kt
@@ -580,6 +624,11 @@ function hintergrundSchema() {
 
 function handleMessage(raw) {
   var neu = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  // Antwort auf „Foto groß“ (nur Bild, keine Kacheldaten): nur übernehmen, wenn genau dieses Foto offen ist.
+  if (neu.foto) {
+    if (grossFoto && grossFoto.id === neu.foto.id) { grossFoto.laedt = false; if (neu.foto.bild) { grossFoto.bild = neu.foto.bild; } else { grossFoto.fehlt = true; } zeichnen(); }
+    return;
+  }
   if (neu.rueck) { rueck = neu.rueck; befehlLaeuft = false; } else if (daten && neu.stand !== daten.stand) { rueck = ''; }
   // Aktualisierungen kommen ohne Texte (spart Übersetzungen je Echtzeit-Meldung) — die vom Aufbau behalten.
   if (!neu.texte && daten && daten.texte) { neu.texte = daten.texte; }
@@ -597,7 +646,7 @@ var kameraSchluessel = '', kameraTimer = null;
 function kameraZeichnen() {
   var box = document.getElementById('kamera'), k = daten && daten.kamera;
   if (!k || !k.url) { if (kameraSchluessel) { box.innerHTML = ''; kameraSchluessel = ''; clearInterval(kameraTimer); } box.style.display = 'none'; return; }
-  box.style.display = (kurz() || grossKarte) ? 'none' : '';
+  box.style.display = (kurz() || grossKarte || grossFoto) ? 'none' : '';
   var s = k.art + '|' + k.takt + '|' + k.url;
   if (s === kameraSchluessel) { return; }
   kameraSchluessel = s; clearInterval(kameraTimer); kameraTimer = null;

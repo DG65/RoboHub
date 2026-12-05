@@ -303,6 +303,9 @@ class FakeCloud extends RoboHubDreame
     public static $karte = null;        // Kartentext (mapstr[0].map)
     public static $tokenZaehler = 0;
     public static $ablehnen = [];       // 'siid.aiid' => true: Aktion mit result.code -1 ablehnen
+    public static $geraeteDateien = [];     // Dateien auf dem Roboter (Cloud-Brücke), Klartext; verschlüsselt mit $ressourcenSchluessel
+    public static $brueckeRoh = [];        // Dateien, die die Cloud-Brücke unverändert liefert (z. B. unlesbar)
+    public static $ressourcenSchluessel = '';  // Antwort auf Aktion 14.1 (RSA-OAEP mit dem mitgeschickten öffentlichen Schlüssel)
 
     protected function http(string $methode, string $url, array $headers, ?string $body): array
     {
@@ -403,8 +406,23 @@ class FakeCloud extends RoboHubDreame
                 if ($k === '6.1') {
                     return [200, json_encode(['code' => 0, 'data' => ['result' => ['code' => 0, 'out' => self::$liveOut]]])];
                 }
+                if ($k === '14.1') {
+                    $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split((string)$b['data']['params']['in'][0]['value'], 64, "\n") . "-----END PUBLIC KEY-----\n";
+                    openssl_public_encrypt(self::$ressourcenSchluessel, $krypt, $pem, OPENSSL_PKCS1_OAEP_PADDING);
+                    return [200, json_encode(['code' => 0, 'data' => ['result' => ['code' => 0, 'out' => [['piid' => 6, 'value' => rtrim(strtr(base64_encode((string)$krypt), '+/', '-_'), '=')]]]]])];
+                }
                 return [200, json_encode(['code' => 0, 'data' => ['result' => ['code' => !empty(self::$ablehnen[$k]) ? -1 : 0, 'out' => []]]])];
             }
+        }
+        if (strpos($url, '/file-bridge/user/getDeiviceFile') !== false) {
+            $datei = (string)(json_decode((string)(json_decode((string)$body, true)['fileinfo'] ?? ''), true)['filename'] ?? '');
+            if (isset(self::$brueckeRoh[$datei])) {
+                return [200, self::$brueckeRoh[$datei]];
+            }
+            if (!isset(self::$geraeteDateien[$datei])) {
+                return [200, json_encode(['code' => 10007, 'msg' => 'file not found'])];
+            }
+            return [200, (string)openssl_encrypt(self::$geraeteDateien[$datei], 'aes-256-cbc', md5(self::$ressourcenSchluessel), OPENSSL_RAW_DATA, 'aebf8c52e26a4767')];
         }
         if (strpos($url, 'iotuserdata/getDeviceData') !== false) {
             return [200, json_encode(['code' => 0, 'data' => self::$geraeteDaten])];
@@ -864,7 +882,7 @@ check('„Kartenbild zeigen" aus → keine Karte auf der Kachel', kachelJson($ge
 $geraet->props['KarteZeigen'] = true;
 // 0.58.0 (Forum mik 144636): Ansicht und Abschnitte der Kachel.
 check('Kachel: Ansicht automatisch, Befehle in der Kurzansicht, alle Abschnitte an (Standard)', $k['ansicht'] === 0 && $k['kurzBefehle'] === true
-    && $k['zeigen'] === ['raeume' => true, 'station' => true, 'programme' => true, 'zeitplaene' => true, 'uebersicht' => true, 'teile' => true, 'details' => true], json_encode($k['zeigen'] ?? null));
+    && $k['zeigen'] === ['raeume' => true, 'station' => true, 'programme' => true, 'zeitplaene' => true, 'uebersicht' => true, 'teile' => true, 'details' => true, 'hindernisse' => true], json_encode($k['zeigen'] ?? null));
 $geraet->props['KachelTeile'] = false;
 $geraet->props['KachelAnsicht'] = 2;
 $geraet->props['KurzBefehle'] = false;
@@ -1831,6 +1849,114 @@ $namenLive = array_map(function ($m) { return $m['name']; }, $k['karte']['marken
 sort($namenLive);
 check('Live-Rahmen ohne seg_inf: Namen aus der gespeicherten Karte', $namenLive === ['Bad', 'Küche'], json_encode($namenLive, JSON_UNESCAPED_UNICODE));
 check('… Räume farbig (Palette mit Raumfarben)', strlen(pngLesen($k['karte']['bild'])['plte'] ?? '') >= 3 * 6);
+// Hindernisfotos (0.64.0): Live-Rahmen mit ai_obstacle → Fotos über Cloud-Brücke + Schlüssel aus Aktion 14.1 → Kachel/Medium.
+$hJpeg = function (int $b, int $h, int $farbe): string { $gd = imagecreatetruecolor($b, $h); imagefill($gd, 0, 0, $farbe); ob_start(); imagejpeg($gd, null, 90); return (string)ob_get_clean(); };
+$hEintrag = function (string $id, int $typ, string $datei, int $status = 2, int $ignoriert = 0) { return [100, 200, $typ, 0.9, $id, $datei, 'OSSKEY', 0, 0, 0, 0, $status, 0, 0, 0, 0, 0, 0, $ignoriert]; };
+FakeCloud::$geraeteDateien = [
+    '/data/record/ai_image/a_1.jpg' => $hJpeg(512, 307, 0xff0000), '/data/record/ai_image/b_1.jpg' => $hJpeg(512, 307, 0x00ff00),
+    '/data/record/ai_image/e_1.jpg' => $hJpeg(512, 307, 0x0000ff), '/data/record/ai_image/f_1.jpg' => $hJpeg(512, 307, 0xffff00),
+];
+FakeCloud::$ressourcenSchluessel = 'Schl-Hind-1';
+$hListe = [
+    $hEintrag('1796371227001', 134, '/data/record/ai_image/a_1.jpg'),
+    $hEintrag('1796371300002', 131, '/data/record/ai_image/b_1.jpg'),
+    $hEintrag('1796371400009', 133, '/data/record/ai_image/c_1.jpg', 0),       // ohne Foto
+    $hEintrag('1796371500008', 132, '/data/record/ai_image/d_1.jpg', 2, 4),    // in der App ausgeblendet
+    $hEintrag('1796370000003', 999, '/data/record/ai_image/e_1.jpg'),          // unbekannte Art
+];
+$hLive = function (array $liste) use ($lKopf, $pix) { return [['piid' => 1, 'value' => strtr(base64_encode(gzcompress($lKopf . $pix . json_encode(['tr' => 'M75,25L100,0', 'ai_obstacle' => $liste]))), '+/', '-_')]]; };
+$ha = RoboHubDreame::hindernisseAus(['ai_obstacle' => $hListe]);
+check('Hindernisse: nur mit Foto, ausgeblendete weg, neueste zuerst, Zeit aus der id, unbekannte Art = Obstacle',
+    array_column($ha, 'id') === ['1796371300002', '1796371227001', '1796370000003'] && $ha[0]['zeit'] === 1796371300 && $ha[0]['art'] === 'Wire' && $ha[2]['art'] === 'Obstacle', json_encode($ha));
+FakeCloud::$anfragen = [];
+FakeCloud::$liveOut = $hLive($hListe);
+$geraet->LiveKarteLaden();
+$brueckeAnf = array_values(array_filter(FakeCloud::$anfragen, function ($a) { return strpos($a['url'], '/file-bridge/user/getDeiviceFile') !== false; }));
+$a141 = array_values(array_filter(FakeCloud::befehle(), function ($b) { return $b['method'] === 'action' && $b['params']['siid'] === 14; }));
+check('Live-Karte mit Hindernissen: drei Fotos über die Cloud-Brücke, Schlüssel nur einmal per Aktion 14.1', count($brueckeAnf) === 3 && count($a141) === 1 && $a141[0]['params']['aiid'] === 1 && $a141[0]['params']['in'][0]['piid'] === 5, count($brueckeAnf) . '/' . count($a141));
+$fi = json_decode((string)(json_decode((string)$brueckeAnf[0]['body'], true)['fileinfo'] ?? ''), true);
+check('… Rumpf signiert, fileinfo mit Dateiname und Art obstacle', ($fi['type'] ?? '') === 'obstacle' && strlen((string)(json_decode((string)$brueckeAnf[0]['body'], true)['sign'] ?? '')) === 32);
+$k = kachelJson($geraet->GetVisualizationTile());
+$kh = $k['hindernisse'] ?? [];
+$kGr = isset($kh[0]['klein']) ? @getimagesizefromstring((string)base64_decode(substr($kh[0]['klein'], 23))) : false;
+check('Kachel: „Zuletzt erkannt“ mit drei Einträgen, neueste zuerst, Art übersetzt, Vorschau ≤ 240 px JPEG',
+    array_column($kh, 'id') === ['1796371300002', '1796371227001', '1796370000003'] && $kh[0]['art'] === RoboHubText::t('Wire')
+    && $kGr !== false && $kGr[0] === 240 && $kGr[2] === IMAGETYPE_JPEG, json_encode(array_map(function ($h) { unset($h['klein']); return $h; }, $kh)));
+check('… ohne Dateiname und Schlüssel in der Kachel', strpos(json_encode($kh), 'ai_image') === false && strpos(json_encode($kh), 'OSSKEY') === false);
+check('… Abschnitt im Formular abschaltbar, Texte vorhanden', isset($k['zeigen']['hindernisse']) && isset($k['texte']['Recently detected']));
+FakeCloud::$anfragen = [];
+$geraet->LiveKarteLaden();
+check('nächster Live-Rahmen mit denselben Hindernissen: kein neuer Abruf', count(array_filter(FakeCloud::$anfragen, function ($a) { return strpos($a['url'], 'file-bridge') !== false; })) === 0);
+// Antippen in der Kachel → Original nur als Bildnachricht.
+$geraet->visu = [];
+$geraet->RequestAction('HindernisFoto', '1796371227001');
+$fotoNachricht = json_decode((string)end($geraet->visu), true);
+$fGr = isset($fotoNachricht['foto']['bild']) ? @getimagesizefromstring((string)base64_decode(substr((string)$fotoNachricht['foto']['bild'], 23))) : false;
+check('Foto antippen: Original 512 px als eigene Nachricht {foto}', count($geraet->visu) === 1 && ($fotoNachricht['foto']['id'] ?? '') === '1796371227001' && $fGr !== false && $fGr[0] === 512 && !isset($fotoNachricht['zustand']));
+$geraet->visu = [];
+FakeCloud::$anfragen = [];
+$geraet->RequestAction('HindernisFoto', '/etc/passwd');
+check('… fremde id: kein Bild, keine Anfrage an den Roboter', (json_decode((string)end($geraet->visu), true)['foto'] ?? null) === ['id' => '/etc/passwd', 'bild' => null] && FakeCloud::$anfragen === []);
+// Original nicht mehr im Puffer (z. B. nach Neustart) → noch einmal vom Roboter, gemerkter Schlüssel.
+$geraet->SetBuffer('HindernisVoll', '');
+FakeCloud::$anfragen = [];
+$geraet->RequestAction('HindernisFoto', '1796370000003');
+$fotoNachricht = json_decode((string)end($geraet->visu), true);
+check('… Original nicht gepuffert → vom Roboter, ohne neue Aktion 14.1', strpos((string)($fotoNachricht['foto']['bild'] ?? ''), 'data:image/jpeg;base64,') === 0
+    && count(array_filter(FakeCloud::befehle(), function ($b) { return $b['method'] === 'action' && $b['params']['siid'] === 14; })) === 0);
+// Eigene Seite: Fotos nur mit Schlüssel und Freigabe.
+$geraet->props['WebBedienung'] = true;
+$wk = $geraet->ReadAttributeString('WebSchluessel');
+check('Eigene Seite ohne Schlüssel: keine Hindernisse, ?foto= ohne Bild', (json_decode(hook($geraet, ['json' => '1']), true)['hindernisse'] ?? null) === []
+    && (json_decode(hook($geraet, ['foto' => '1796371227001']), true)['foto'] ?? null) === ['id' => '1796371227001', 'bild' => null]);
+check('… mit Schlüssel: Liste und Original', count(json_decode(hook($geraet, ['json' => '1', 'key' => $wk]), true)['hindernisse'] ?? []) === 3
+    && strpos((string)(json_decode(hook($geraet, ['foto' => '1796371227001', 'key' => $wk]), true)['foto']['bild'] ?? ''), 'data:image/jpeg') === 0);
+$geraet->props['WebBedienung'] = false;
+check('… Bedienung aus: trotz Schlüssel keine Hindernisse', (json_decode(hook($geraet, ['json' => '1', 'key' => $wk]), true)['hindernisse'] ?? null) === []);
+// Medienobjekt mit dem neuesten Foto.
+$hMedium = function () use ($geraet) { $id = IPS_GetObjectIDByIdent('HindernisBild', $geraet->InstanceID); return $id === false ? null : $GLOBALS['OBJ'][$id]; };
+check('Hindernisfoto als Medium: standardmäßig aus', $hMedium() === null);
+$geraet->props['HindernisMedium'] = true;
+$geraet->ApplyChanges();
+$hm = $hMedium();
+check('… eingeschaltet: Medienobjekt mit dem neuesten Foto (Original)', $hm !== null && $hm['media'] === MEDIATYPE_IMAGE && $hm['parent'] === $geraet->InstanceID
+    && base64_decode((string)$hm['inhalt']) === FakeCloud::$geraeteDateien['/data/record/ai_image/b_1.jpg']);
+// Neues Hindernis; gemerkter Schlüssel inzwischen falsch → einmal neu holen.
+$geraet->SetBuffer('FotoSchluessel', 'veraltet');
+FakeCloud::$ressourcenSchluessel = 'Schl-Hind-2';
+FakeCloud::$anfragen = [];
+FakeCloud::$liveOut = $hLive(array_merge($hListe, [$hEintrag('1796372000004', 133, '/data/record/ai_image/f_1.jpg')]));
+$geraet->LiveKarteLaden();
+check('neues Hindernis, gemerkter Schlüssel falsch → Aktion 14.1 einmal, Foto da, ältestes fällt raus',
+    count(array_filter(FakeCloud::befehle(), function ($b) { return $b['method'] === 'action' && $b['params']['siid'] === 14; })) === 1
+    && array_column(kachelJson($geraet->GetVisualizationTile())['hindernisse'] ?? [], 'id') === ['1796372000004', '1796371300002', '1796371227001']);
+check('… Medienobjekt zeigt jetzt das neue Foto', base64_decode((string)($hMedium()['inhalt'] ?? '')) === FakeCloud::$geraeteDateien['/data/record/ai_image/f_1.jpg']);
+// Foto nicht ladbar → höchstens dreimal versucht.
+FakeCloud::$liveOut = $hLive([$hEintrag('1796373000005', 131, '/data/record/ai_image/fehlt.jpg')]);
+FakeCloud::$anfragen = [];
+for ($i = 0; $i < 5; $i++) {
+    $geraet->LiveKarteLaden();
+}
+check('Foto nicht ladbar → nach drei Versuchen aufgegeben', count(array_filter(FakeCloud::$anfragen, function ($a) { return strpos($a['url'], 'file-bridge') !== false; })) === 3);
+// Zwei unlesbare Dateien: Schlüssel trotzdem nur einmal je Abruf neu holen.
+FakeCloud::$brueckeRoh = ['/data/record/ai_image/m1.jpg' => str_repeat("\x13", 64), '/data/record/ai_image/m2.jpg' => str_repeat("\x27", 64)];
+FakeCloud::$liveOut = $hLive([$hEintrag('1796375000011', 131, '/data/record/ai_image/m1.jpg'), $hEintrag('1796375000012', 131, '/data/record/ai_image/m2.jpg')]);
+FakeCloud::$anfragen = [];
+$geraet->LiveKarteLaden();
+check('zwei unlesbare Fotos → Aktion 14.1 nur einmal', count(array_filter(FakeCloud::befehle(), function ($b) { return $b['method'] === 'action' && $b['params']['siid'] === 14; })) === 1);
+FakeCloud::$brueckeRoh = [];
+check('nurBild: nur JPEG/PNG, Datenmüll → null', RoboHubDreame::nurBild("\xFF\xD8\xFF\xE0x") !== null && RoboHubDreame::nurBild("\x89PNG\r\n") !== null
+    && RoboHubDreame::nurBild("\x01\x02garbage") === null && RoboHubDreame::nurBild(null) === null);
+$geraet->props['HindernisMedium'] = false;
+$geraet->ApplyChanges();
+check('Medium ausgeschaltet → Objekt entfernt', $hMedium() === null);
+$geraet->props['KachelHindernisse'] = false;
+FakeCloud::$liveOut = $hLive([$hEintrag('1796374000006', 131, '/data/record/ai_image/a_1.jpg')]);
+FakeCloud::$anfragen = [];
+$geraet->LiveKarteLaden();
+check('Abschnitt und Medium aus → keine Fotos geholt', count(array_filter(FakeCloud::$anfragen, function ($a) { return strpos($a['url'], 'file-bridge') !== false; })) === 0);
+$geraet->props['KachelHindernisse'] = true;
+FakeCloud::$liveOut = [['piid' => 1, 'value' => strtr(base64_encode(gzcompress($lKopf . $pix . json_encode(['tr' => 'M75,25L100,0']))), '+/', '-_')]];
 // Karte als Medienobjekt (Forum alsk1 144636/105)
 $medium = function () use ($geraet) { $id = IPS_GetObjectIDByIdent('KarteBild', $geraet->InstanceID); return $id === false ? null : $GLOBALS['OBJ'][$id]; };
 check('Kartenbild als Medium: standardmäßig aus, kein Objekt, kein Takt', $medium() === null && ($geraet->timers['KarteBild'] ?? 0) === 0);

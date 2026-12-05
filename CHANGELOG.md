@@ -2,6 +2,20 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.64.0 (05.12.2026)
+
+- **Hindernisfotos in der Kachel und als Medienobjekt** (Dietmars Auftrag „1 und 2 bauen“, PN mik 144995/38) — der
+  Dreame-Live-Rahmen (`liveKarteAus`) liefert `hindernisse` (`hindernisseAus`: Bildstatus 2, Dateiname vorhanden, in der
+  App ausgeblendete (Feld 18 = 4) weg, Zeit = erste 10 Ziffern der id, Artnamen nach Tasshack `ObstacleType`). Der Roboter
+  holt für neue Einträge (höchstens die drei neuesten) die Fotos über die neue Konto-Aktion `hindernisFotos`
+  (`RoboHubDreame::hindernisFotos`: Weg A Cloud-Brücke + Schlüssel aus Aktion 14.1, gemerkter Schlüssel im Puffer
+  `FotoSchluessel`, nur bei Fehlschlag neu; Weg B Cloud-Speicher; nur echte JPEG/PNG-Daten). Vorschaubilder (GD, 240 px,
+  JPEG 72) im Attribut `Hindernisse`, Originale im Puffer `HindernisVoll`; dreimal ohne Foto → nicht mehr versucht.
+  Kachel: Abschnitt „Zuletzt erkannt“ (`KachelHindernisse`), Antippen zeigt groß und lädt das Original nach
+  (`RequestAction('HindernisFoto')` → `UpdateVisualizationValue({foto})`, eigene Seite `?foto=` nur mit Schlüssel und
+  Freigabe). `HindernisMedium` → Medienobjekt „Hindernisfoto“ (Ident `HindernisBild`) mit dem neuesten Foto.
+  Läuft nur mit Live-Karte (Fotos entstehen beim Arbeiten). Andere Hersteller: keine `hindernisse`, nichts passiert.
+
 ## 0.63.3 (05.12.2026)
 
 - **RSA-Schlüssel ohne openssl.cnf** — Live 0.63.2 an Barny II: `getDeiviceFile` lieferte die Datei

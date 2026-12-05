@@ -635,6 +635,14 @@ class RoboHubKonto extends IPSModule
                 }
                 return $treiber->kameraPruefen($buendel, $geraet);
             }
+            if ($aktion === 'hindernisFotos') {
+                // 0.64.0: Fotos der Hinderniserkennung (Dreame/MOVA); andere Hersteller liefern keine.
+                $treiber = $this->treiber();
+                if (!method_exists($treiber, 'hindernisFotos')) {
+                    return ['fotos' => [], 'schluessel' => '', 'fehler' => []];
+                }
+                return $treiber->hindernisFotos($buendel, $geraet, (array)($anfrage['Liste'] ?? []), (string)($anfrage['Schluessel'] ?? ''));
+            }
             if ($aktion === 'befehl') {
                 return $this->treiber()->befehl($buendel, $geraet, (string)($anfrage['Befehl'] ?? ''), (array)($anfrage['Parameter'] ?? []));
             }

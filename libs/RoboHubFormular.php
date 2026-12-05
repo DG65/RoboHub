@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.64.0' => [
+            '• Dreame/MOVA: "Recently detected" in the tile — the photos the robot takes of obstacles while cleaning (sock, cable, shoes …), with type and time; tapping shows the photo large. Optionally the newest photo as the media object "Obstacle photo" (e.g. for IPSView). Needs obstacle photos switched on in the app and the live map; on the standalone page only with key.',
+        ],
         '0.63.3' => [
             '• Dreame/MOVA: fix – obstacle photos from the robot failed in Symcon because its OpenSSL has no configuration file; RoboHub now creates the key without it.',
         ],

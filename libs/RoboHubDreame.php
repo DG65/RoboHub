@@ -2333,7 +2333,111 @@ PEM;
         $bild += self::raumEinstellungenAus($roh['json'], $this->hatMoppAnhebung((array)($geraet['stand'] ?? [])));
         $this->dbg('Live-Karte', $roh['breite'] . '×' . $roh['hoehe'] . ', Kodierung „' . $bild['kodierung'] . '", Weg ' . count($bild['weg'] ?? []) . ' Stücke, Roboter ' . json_encode($bild['roboter'] ?? null));
         unset($bild['kodierung']);
-        return ['raeume' => $raeume] + $bild;
+        return ['raeume' => $raeume] + $bild + ['hindernisse' => self::hindernisseAus((array)($roh['json'] ?? []))];
+    }
+
+    /** Anzeigenamen der Hindernisarten (Tasshack types.py ObstacleType, MIT). */
+    public const HINDERNIS_ARTEN = [
+        128 => 'Base', 129 => 'Scale', 130 => 'Thread', 131 => 'Wire', 132 => 'Toy', 133 => 'Shoes', 134 => 'Sock',
+        135 => 'Feces', 136 => 'Trash can', 137 => 'Fabric', 138 => 'Power strip', 139 => 'Liquid stain', 142 => 'Obstacle',
+        158 => 'Pet', 163 => 'Cleaning tools', 169 => 'Detected stain', 200 => 'Blocked room', 201 => 'Easy-to-stuck furniture',
+        202 => 'Uncleanable stain', 204 => 'Leg', 205 => 'Large particles', 206 => 'Dried stain', 209 => 'Food bowl',
+        210 => 'Pet bed', 214 => 'Cleaned stain', 215 => 'Skipped uncleanable stain', 216 => 'Cleaned dried stain',
+        217 => 'Cleaned large particles', 225 => 'Hair', 226 => 'Paper', 228 => 'Cleaned hair', 229 => 'Sundry',
+    ];
+
+    /**
+     * Hindernisse mit Foto aus dem Kartenfeld „ai_obstacle“ (0.64.0): [x, y, Typ, Wahrscheinlichkeit, id, Dateiname,
+     * Schlüssel, …, 11 Bildstatus (2 = Bild da), …, 18 ignoriert]. Zeit = erste 10 Ziffern der id (Unix-Sekunden, live Barny).
+     * Rückgabe neueste zuerst: [['id','typ','art','zeit','datei','schluessel'], …].
+     */
+    public static function hindernisseAus(array $json): array
+    {
+        $aus = [];
+        foreach ((array)($json['ai_obstacle'] ?? []) as $h) {
+            $h = array_values((array)$h);
+            if (count($h) < 7 || strlen((string)$h[5]) <= 1 || (count($h) >= 13 && (int)$h[11] !== 2)
+                || (count($h) >= 19 && (int)$h[18] === 4)) {
+                continue;   // ohne Foto oder in der App ausgeblendet (ObstacleIgnoreStatus 4)
+            }
+            $id = (string)$h[4];
+            $sek = (int)substr((string)preg_replace('/\D/', '', $id), 0, 10);
+            $typ = (int)$h[2];
+            $aus[] = ['id' => $id, 'typ' => $typ, 'art' => self::HINDERNIS_ARTEN[$typ] ?? 'Obstacle',
+                'zeit' => ($sek > 1500000000 && $sek < 4100000000) ? $sek : 0,
+                'datei' => (string)$h[5], 'schluessel' => (string)$h[6]];
+        }
+        usort($aus, fn ($a, $b) => [$b['zeit'], $b['id']] <=> [$a['zeit'], $a['id']]);
+        return $aus;
+    }
+
+    /**
+     * Fotos zu Hindernissen holen (0.64.0). Weg A: Datei vom Roboter über die Cloud-Brücke, Schlüssel per Aktion 14.1
+     * (höchstens einmal je Aufruf, gemerkter Schlüssel zuerst); Weg B: Cloud-Speicher (getOss1dDownloadUrl, AES-128-ECB).
+     * Rückgabe ['fotos' => [id => JPEG base64], 'schluessel' => Ressourcen-Schlüssel, 'fehler' => [id => Text]].
+     */
+    public function hindernisFotos(array $buendel, array $geraet, array $liste, string $schluessel = ''): array
+    {
+        $did = (string)$geraet['id'];
+        $fotos = [];
+        $fehler = [];
+        $neuGeholt = false;
+        foreach (array_slice($liste, 0, 5) as $h) {
+            $id = (string)($h['id'] ?? '');
+            $datei = (string)($h['datei'] ?? '');
+            if ($id === '' || $datei === '') {
+                continue;
+            }
+            $bild = null;
+            try {
+                $bin = $this->geraeteDatei($buendel, $did, $datei, 'obstacle');
+                if ($bin !== '') {
+                    if ($schluessel !== '') {
+                        $bild = self::nurBild(self::geraeteFoto($bin, $schluessel));
+                    }
+                    if ($bild === null && !$neuGeholt) {
+                        $neuGeholt = true;
+                        $schluessel = $this->ressourcenSchluessel($buendel, $did);
+                        $bild = $schluessel !== '' ? self::nurBild(self::geraeteFoto($bin, $schluessel)) : null;
+                    }
+                }
+            } catch (Throwable $e) {
+                $fehler[$id] = $e->getMessage();
+            }
+            if ($bild === null && (string)($h['schluessel'] ?? '') !== '') {
+                try {
+                    $url = $this->api($buendel, '/dreame-user-iot/iotfile/getOss1dDownloadUrl', [
+                        'did' => $did, 'uid' => (string)($buendel['uid'] ?? ''), 'model' => (string)($geraet['modell'] ?? ''),
+                        'filename' => substr($datei . '-' . $id, 1), 'region' => (string)($buendel['region'] ?? 'eu'),
+                    ])['data'] ?? '';
+                    if (is_string($url) && $url !== '') {
+                        [$status, $bin] = $this->http('GET', $url, ['Accept: */*'], null);
+                        if ($status === 200 && $bin !== '') {
+                            $bild = self::nurBild(self::hindernisFoto($bin, (string)$h['schluessel']));
+                        }
+                    }
+                } catch (Throwable $e) {
+                    $fehler[$id] = trim(($fehler[$id] ?? '') . ' / ' . $e->getMessage(), ' /');
+                }
+            }
+            if ($bild !== null) {
+                $fotos[$id] = base64_encode($bild);
+                unset($fehler[$id]);
+            } elseif (!isset($fehler[$id])) {
+                $fehler[$id] = 'kein Bild';
+            }
+        }
+        $this->dbg('Hindernisfotos', count($fotos) . ' Foto(s)' . ($fehler !== [] ? ', ohne: ' . json_encode($fehler, JSON_UNESCAPED_UNICODE) : '') . ($neuGeholt ? ', Schlüssel neu geholt' : ''));
+        return ['fotos' => $fotos, 'schluessel' => $schluessel, 'fehler' => $fehler];
+    }
+
+    /** Nur echte JPEG-/PNG-Daten durchlassen (ein falscher Schlüssel ergibt sonst Datenmüll). */
+    public static function nurBild(?string $klar): ?string
+    {
+        if ($klar === null || (strncmp($klar, "\xFF\xD8", 2) !== 0 && strncmp($klar, "\x89PNG", 4) !== 0)) {
+            return null;
+        }
+        return $klar;
     }
 
     // =================================================================
