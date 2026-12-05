@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.63.3 (05.12.2026)
+
+- **RSA-Schlüssel ohne openssl.cnf** — Live 0.63.2 an Barny II: `getDeiviceFile` lieferte die Datei
+  (`/data/record/ai_image/<16 Ziffern>_<n>.jpg`), aber `openssl_pkey_new` scheiterte: Symcons OpenSSL 3.5.6 (Linux) sucht
+  `/home/openssl-3.5.6/ssl/openssl.cnf`, die es nicht gibt. `rsaSchluessel()`: bei Fehlschlag einmal mit leerer
+  Konfigurationsdatei im Temp-Ordner (`config`), sofort gelöscht — live an Privat geprüft (Schlüssel + OAEP-Rundlauf ok).
+  Prüfstand stellt die Lage mit `OPENSSL_CONF=/nichtda` in einem Unterprozess nach.
+
 ## 0.63.2 (05.12.2026)
 
 - **Hindernisfotos vom Roboter (Weg `local_storage`)** — Live 0.63.1 an Barny II: Live-Rahmen trägt 20 `ai_obstacle`-Einträge

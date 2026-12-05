@@ -2644,10 +2644,7 @@ PEM;
     /** AES-Schlüssel für Geräte-Ressourcen (Tasshack map.py get_aes_key): Aktion 14.1, piid 5 = öffentlicher RSA-Schlüssel. */
     private function ressourcenSchluessel(array $buendel, string $did): string
     {
-        $rsa = openssl_pkey_new(['private_key_bits' => 1024, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-        if ($rsa === false) {
-            throw new RoboHubFehler('RSA-Schlüssel nicht erzeugbar');
-        }
+        $rsa = self::rsaSchluessel();
         $pem = (string)(openssl_pkey_get_details($rsa)['key'] ?? '');
         $der = preg_replace('/-----[^-]+-----|\s+/', '', $pem);
         $erg = $this->aktion($buendel, $did, 14, 1, [['piid' => 5, 'value' => $der]]);
@@ -2656,6 +2653,29 @@ PEM;
             return '';
         }
         return self::schluesselEntpacken($wert, $rsa);
+    }
+
+    /**
+     * RSA-1024-Schlüsselpaar. Symcons OpenSSL (Linux, live Privat 05.12.2026) findet keine openssl.cnf → openssl_pkey_new
+     * scheitert; dann einmal mit einer leeren Konfigurationsdatei im Temp-Ordner (sofort wieder gelöscht).
+     */
+    private static function rsaSchluessel()
+    {
+        $art = ['private_key_bits' => 1024, 'private_key_type' => OPENSSL_KEYTYPE_RSA];
+        $rsa = @openssl_pkey_new($art);
+        if ($rsa === false) {
+            $cnf = sys_get_temp_dir() . '/robohub-openssl-' . bin2hex(random_bytes(4)) . '.cnf';
+            if (@file_put_contents($cnf, "# RoboHub\n") !== false) {
+                $rsa = @openssl_pkey_new($art + ['config' => $cnf]);
+                @unlink($cnf);
+            }
+        }
+        while (openssl_error_string() !== false) {
+        }
+        if ($rsa === false) {
+            throw new RoboHubFehler('RSA-Schlüssel nicht erzeugbar');
+        }
+        return $rsa;
     }
 
     /** Antwort von 14.1 → Schlüsseltext (URL-sicheres Base64 → RSA-OAEP-SHA1). */

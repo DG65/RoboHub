@@ -1751,6 +1751,12 @@ check('Geräte-Foto: AES-256-CBC = openssl', $fotoBin !== '' && RoboHubDreame::g
 $rsa = openssl_pkey_new(['private_key_bits' => 1024, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
 openssl_public_encrypt('Schl-123', $rsaBin, openssl_pkey_get_details($rsa)['key'], OPENSSL_PKCS1_OAEP_PADDING);
 check('Geräte-Schlüssel: RSA-OAEP, URL-sicheres Base64 ohne Polster', RoboHubDreame::schluesselEntpacken(rtrim(strtr(base64_encode($rsaBin), '+/', '-_'), '='), $rsa) === 'Schl-123');
+// Symcons OpenSSL ohne openssl.cnf (live Privat 05.12.2026): Schlüsselpaar muss trotzdem entstehen.
+$rsaCode = 'require ' . var_export(dirname(__DIR__) . '/libs/RoboHubModell.php', true) . '; require ' . var_export(dirname(__DIR__) . '/libs/RoboHubDreame.php', true) . ';'
+    . ' $m = new ReflectionMethod("RoboHubDreame", "rsaSchluessel"); $k = $m->invoke(null);'
+    . ' echo openssl_pkey_get_details($k)["bits"] ?? 0, " ", count(glob(sys_get_temp_dir() . "/robohub-openssl-*"));';
+$rsaAus = trim((string)shell_exec('OPENSSL_CONF=/nichtda ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($rsaCode) . ' 2>&1'));
+check('RSA-Schlüssel ohne openssl.cnf (Symcon), Hilfsdatei wieder weg', $rsaAus === '1024 0', $rsaAus);
 $hz = RoboHubDreame::hindernisZeile([1, 2, 134, 0.9, '1234', '/ali_dreame/x/obs.jpg', 'GEHEIMSCHLUESSEL', 0, 0, 0, 0, 2, 0]);
 check('Hindernis-Zeile: Typ/Bildstatus, Schlüssel nur als Länge', strpos($hz, 'Typ 134') !== false && strpos($hz, 'Bild 2') !== false && strpos($hz, 'GEHEIM') === false && strpos($hz, 'Schlüssel 16 Zeichen') !== false, $hz);
 $fc = new FakeCloud('dreame');

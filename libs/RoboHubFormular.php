@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.63.3' => [
+            '• Dreame/MOVA: fix – obstacle photos from the robot failed in Symcon because its OpenSSL has no configuration file; RoboHub now creates the key without it.',
+        ],
         '0.63.2' => [
             '• Dreame/MOVA: ROBO_KameraPruefen also fetches obstacle photos from robots that keep them on board (e.g. Aqua10 Ultra Roller); for the key the robot receives a one-time key request, nothing else is switched.',
         ],
