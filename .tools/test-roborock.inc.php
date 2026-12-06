@@ -730,6 +730,11 @@ $st = $rrt->normalisiere('roborock.vacuum.a307', ['dss' => 2216])['werte'] ?? $r
 check('Saros 20 dss 2216 (Felder = 2) → alles OK', ($st['Frischwasser'] ?? '') === RoboHubText::t('OK') && ($st['Schmutzwasser'] ?? '') === RoboHubText::t('OK') && ($st['Staubbeutel'] ?? '') === RoboHubText::t('OK'), json_encode($st, JSON_UNESCAPED_UNICODE));
 $st = $rrt->normalisiere('roborock.vacuum.a307', ['dss' => (1 << 2) | (1 << 4) | (1 << 6) | 2])['werte'] ?? $rrt->normalisiere('roborock.vacuum.a307', ['dss' => (1 << 2) | (1 << 4) | (1 << 6) | 2]);
 check('Wert 1 meldet leer/voll', ($st['Frischwasser'] ?? '') === RoboHubText::t('Empty or missing') && ($st['Schmutzwasser'] ?? '') === RoboHubText::t('Full or missing') && ($st['Staubbeutel'] ?? '') === RoboHubText::t('Full or missing'), json_encode($st, JSON_UNESCAPED_UNICODE));
+check('Reinigungsmittel: dss 2216 (Bits 10–11 = 2) → in Ordnung', ($rrt->normalisiere('roborock.vacuum.a307', ['dss' => 2216])['werte']['Reinigungsmittel'] ?? '') === RoboHubText::t('OK'));
+$st = $rrt->normalisiere('roborock.vacuum.a307', ['dss' => (1 << 10) | (2 << 2)])['werte'];
+check('Reinigungsmittel: Bits 10–11 = 1 → leer oder fehlt, Frischwasser bleibt in Ordnung', ($st['Reinigungsmittel'] ?? '') === RoboHubText::t('Empty or missing') && ($st['Frischwasser'] ?? '') === RoboHubText::t('OK'), json_encode($st, JSON_UNESCAPED_UNICODE));
+$st = $rrt->normalisiere('roborock.vacuum.a307', ['dss' => 168])['werte'];
+check('Reinigungsmittel: Bits 10–11 = 0 (Station ohne Zugabe) → keine Variable', !array_key_exists('Reinigungsmittel', $st) && array_key_exists('Frischwasser', $st), json_encode($st, JSON_UNESCAPED_UNICODE));
 
 // Forum alsk1 144636/146: von der Konsole angelegter Virtual IO („Virtual IO") unter einem Roborock-Konto → seit 0.50.0
 // braucht Roborock einen Client Socket; der leere Virtual IO wird ausgetauscht (vorher: „inkompatible übergeordnete Instanz").

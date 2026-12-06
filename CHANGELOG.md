@@ -2,6 +2,13 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.65.0 (06.12.2026)
+
+- **Roborock: Reinigungsmittel** (Forum alsk1 144636/230) — `dss` Bits 10–11 nach python-roborock `clean_fluid_status`:
+  0 = Station ohne automatische Zugabe → keine Variable, 1 = „Leer oder fehlt“, sonst „In Ordnung“. Variable und
+  Kachel-Hinweis (🧴) gab es schon für Dreame. Tank-Meldungen (Frischwasser/Schmutzwasser) von alsk1 am Saros 10R
+  live bestätigt (Tank herausgenommen → „Leer oder fehlt“/„Voll oder fehlt“).
+
 ## 0.64.1 (05.12.2026)
 
 - **Ohne `imagedestroy()`** — PHP 8.5 (Symcon) meldet die Funktion als veraltet (seit PHP 8.0 wirkungslos); der Prüfstand zeigte

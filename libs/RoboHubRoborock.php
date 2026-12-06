@@ -590,7 +590,7 @@ PEM;
             }
         }
 
-        // Station (dss, Bitfelder wie StatusV2: Frischwasser >>2, Schmutzwasser >>4, Staubbeutel >>6).
+        // Station (dss, Bitfelder wie StatusV2: Frischwasser >>2, Schmutzwasser >>4, Staubbeutel >>6, Reinigungsmittel >>10).
         // Nur 1 meldet ein Problem; jeder andere Wert gilt als in Ordnung (python-roborock RoborockDssCodes._missing_ →
         // okay). Forum lugge 13.11.2026: neuer Saros 20 meldet dss 2216 (alle drei Felder = 2) bei voller Station.
         if (!empty($p['dss']) && is_numeric($p['dss'])) {
@@ -598,6 +598,12 @@ PEM;
             $w['Frischwasser'] = (($dss >> 2) & 3) === 1 ? RoboHubText::t('Empty or missing') : RoboHubText::t('OK');
             $w['Schmutzwasser'] = (($dss >> 4) & 3) === 1 ? RoboHubText::t('Full or missing') : RoboHubText::t('OK');
             $w['Staubbeutel'] = (($dss >> 6) & 3) === 1 ? RoboHubText::t('Full or missing') : RoboHubText::t('OK');
+            // Reinigungsmittel (Bits 10–11, python-roborock clean_fluid_status): 0 = Station ohne automatische Zugabe → keine
+            // Variable, 1 = leer oder fehlt, sonst in Ordnung. Forum alsk1 144636/230.
+            $mittel = ($dss >> 10) & 3;
+            if ($mittel !== 0) {
+                $w['Reinigungsmittel'] = $mittel === 1 ? RoboHubText::t('Empty or missing') : RoboHubText::t('OK');
+            }
         }
 
         // Gesamtstatistik: Liste [Zeit s, Fläche mm², Anzahl, …] oder Objekt.

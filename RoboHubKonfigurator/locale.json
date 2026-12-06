@@ -2143,6 +2143,7 @@
             "Paper": "Papier",
             "Cleaned hair": "Gereinigte Haare",
             "Sundry": "Kleinteile",
+            "• Roborock: new variable \"Detergent\" for docks with automatic detergent dosing – \"OK\" or \"Empty or missing\" (no fill level), with a hint in the tile when empty. Docks without dosing do not get the variable.": "• Roborock: neue Variable „Reinigungsmittel“ für Stationen mit automatischer Reinigungsmittelzugabe – „In Ordnung“ oder „Leer oder fehlt“ (kein Füllstand), bei leer mit Hinweis in der Kachel. Stationen ohne Zugabe bekommen die Variable nicht.",
             "• Fix: no more \"deprecated\" messages from PHP 8.5 when creating the preview images of obstacle photos.": "• Fix: keine „veraltet“-Meldungen von PHP 8.5 mehr beim Verkleinern der Hindernisfotos."
         }
     }

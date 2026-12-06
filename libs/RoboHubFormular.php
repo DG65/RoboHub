@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.65.0' => [
+            '• Roborock: new variable "Detergent" for docks with automatic detergent dosing – "OK" or "Empty or missing" (no fill level), with a hint in the tile when empty. Docks without dosing do not get the variable.',
+        ],
         '0.64.1' => [
             '• Fix: no more "deprecated" messages from PHP 8.5 when creating the preview images of obstacle photos.',
         ],
