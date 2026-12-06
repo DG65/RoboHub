@@ -64,6 +64,8 @@ class RoboHubGeraet extends IPSModule
         $this->RegisterPropertyBoolean('KarteZeigen', true);
         // Raumnamen über dem Kartenbild (Forum power1625 144636/68: in der kleinen Karte sehr dominant).
         $this->RegisterPropertyBoolean('KarteNamen', true);
+        // Karte zur Anzeige drehen, 0/90/180/270° im Uhrzeigersinn (Forum alsk1 144636/236: Karte hochkant angelegt).
+        $this->RegisterPropertyInteger('KarteDrehung', 0);
         // Karte zusätzlich als Medienobjekt (PNG) — für IPSView-Bildelemente ohne WebView (Forum alsk1 144636/105).
         $this->RegisterPropertyBoolean('KarteMedium', false);
         // Teppichflächen gemustert in der Karte (Forum alsk1 144636/115; liefert bisher nur Roborock).
@@ -203,6 +205,7 @@ class RoboHubGeraet extends IPSModule
         }
         $this->SetStatus(102);
         $this->SetTimerInterval('Abruf', $this->taktSekunden() * 1000);
+        $this->kachelAktualisieren();   // z. B. geänderte Kartendrehung gleich zeigen, nicht erst beim nächsten Abruf
     }
 
     public function MessageSink($TimeStamp, $SenderID, $Message, $Data)
@@ -484,14 +487,18 @@ class RoboHubGeraet extends IPSModule
     {
         $karte = json_decode((string)$this->ReadAttributeString('Karte'), true) ?: [];
         $g = is_array($karte['geometrie'] ?? null) ? $karte['geometrie'] : [];
+        $grad = $this->karteDrehung();
         if (($g['art'] ?? '') !== 'raster') {
             return RoboHubText::t('⛔ No map loaded yet — the area is given in metres on the map (like "Position X/Y"). Load the map first ("Reload rooms").');
         }
         if (abs($x1 - $x2) < 0.1 || abs($y1 - $y2) < 0.1) {
             return RoboHubText::t('⛔ The area must be at least 10 cm wide and high.');
         }
-        $breite = (int)$g['b'] * (int)$g['raster'] / 1000;
-        $hoehe = (int)$g['h'] * (int)$g['raster'] / 1000;
+        // Meter gelten in der angezeigten (ggf. gedrehten) Karte, wie „Position X/Y".
+        [$breite, $hoehe] = [(int)$g['b'] * (int)$g['raster'] / 1000, (int)$g['h'] * (int)$g['raster'] / 1000];
+        if ($grad === 90 || $grad === 270) {
+            [$breite, $hoehe] = [$hoehe, $breite];
+        }
         foreach ([[$x1, $breite], [$x2, $breite], [$y1, $hoehe], [$y2, $hoehe]] as [$wert, $grenze]) {
             if ($wert < 0 || $wert > $grenze) {
                 return RoboHubText::t('⛔ The area lies outside the map (%s × %s m).', round($breite, 2), round($hoehe, 2));
@@ -499,6 +506,15 @@ class RoboHubGeraet extends IPSModule
         }
         if ($durchgaenge === 0 || $durchgaenge > 3 || $durchgaenge < -1) {
             return RoboHubText::t('⛔ Passes 1 to 3 (−1 = once).');
+        }
+        if ($grad !== 0) {
+            // Zurück in die ungedrehte Karte: über Bild-% gegen die Anzeigedrehung, dann Meter der Originalkarte.
+            $zurueck = function (float $x, float $y) use ($grad, $breite, $hoehe, $g): array {
+                [$px, $py] = RoboHubKartenbild::prozentDrehen($x / $breite * 100, $y / $hoehe * 100, 360 - $grad);
+                return [$px / 100 * (int)$g['b'] * (int)$g['raster'] / 1000, $py / 100 * (int)$g['h'] * (int)$g['raster'] / 1000];
+            };
+            [$x1, $y1] = $zurueck($x1, $y1);
+            [$x2, $y2] = $zurueck($x2, $y2);
         }
         $a = RoboHubKartenbild::mmPunkt($g, $x1, $y1);
         $b = RoboHubKartenbild::mmPunkt($g, $x2, $y2);
@@ -1089,7 +1105,7 @@ class RoboHubGeraet extends IPSModule
             }
             return;
         }
-        $karte = json_decode((string)$this->ReadAttributeString('Karte'), true) ?: [];
+        $karte = $this->karteAngezeigt();
         $g = $karte['geometrie'] ?? null;
         $rob = $karte['roboter'] ?? null;
         if (!is_array($g) || ($g['art'] ?? '') !== 'raster' || (int)($g['raster'] ?? 0) <= 0 || !is_array($rob) || !isset($rob['x'], $rob['y'])) {
@@ -1239,8 +1255,8 @@ class RoboHubGeraet extends IPSModule
         if (!$this->ReadPropertyBoolean('KarteMedium')) {
             return;
         }
-        $karte = json_decode((string)$this->ReadAttributeString('Karte'), true);
-        if (!is_array($karte)) {
+        $karte = $this->karteAngezeigt();
+        if ((string)($karte['bild'] ?? '') === '') {
             return;
         }
         foreach ((array)($karte['marken'] ?? []) as $i => $m) {
@@ -1430,13 +1446,27 @@ class RoboHubGeraet extends IPSModule
         $this->WriteAttributeString('HindernisMediumId', $id);
     }
 
+    /** Gewählte Kartendrehung (0/90/180/270° im Uhrzeigersinn). */
+    private function karteDrehung(): int
+    {
+        $grad = $this->ReadPropertyInteger('KarteDrehung');
+        return in_array($grad, [90, 180, 270], true) ? $grad : 0;
+    }
+
+    /** Attribut „Karte" so, wie es angezeigt wird (gedreht); das Attribut selbst bleibt immer ungedreht. */
+    private function karteAngezeigt(): array
+    {
+        $karte = json_decode((string)$this->ReadAttributeString('Karte'), true);
+        return is_array($karte) ? RoboHubKartenbild::gedreht($karte, $this->karteDrehung()) : [];
+    }
+
     private function kachelKarte(): ?array
     {
         if (!$this->ReadPropertyBoolean('KarteZeigen')) {
             return null;
         }
-        $karte = json_decode((string)$this->ReadAttributeString('Karte'), true);
-        if (!is_array($karte) || (string)($karte['bild'] ?? '') === '') {
+        $karte = $this->karteAngezeigt();
+        if ((string)($karte['bild'] ?? '') === '') {
             return null;
         }
         unset($karte['geometrie']);
@@ -2575,6 +2605,13 @@ class RoboHubGeraet extends IPSModule
                 ['type' => 'CheckBox', 'name' => 'DetailsOffen', 'caption' => 'Always show the details expanded'],
                 ['type' => 'Label', 'caption' => 'Errors and warnings (e.g. water tank) are always shown. Hidden sections only leave the tile — variables and functions stay.'],
                 ['type' => 'CheckBox', 'name' => 'KarteNamen', 'caption' => 'Show room names in the map image (default — can also be switched per device in the tile)'],
+                ['type' => 'Select', 'name' => 'KarteDrehung', 'caption' => 'Rotate map', 'options' => [
+                    ['caption' => 'Not rotated', 'value' => 0],
+                    ['caption' => '90° clockwise', 'value' => 90],
+                    ['caption' => '180°', 'value' => 180],
+                    ['caption' => '90° counter-clockwise', 'value' => 270],
+                ]],
+                ['type' => 'Label', 'name' => 'KarteDrehungHint', 'caption' => 'Only changes the display: tile, media object "Map", "Position X/Y" and the area for cleaning follow the rotated map. Rooms and the map in the robot stay unchanged.'],
                 ['type' => 'CheckBox', 'name' => 'KarteTeppich', 'caption' => 'Show carpets in the map'],
                 ['type' => 'Label', 'name' => 'KarteTeppichHint', 'caption' => 'Carpets marked in the app appear as a checkered pattern in the tile and in the map image. So far only Roborock provides them.'],
                 ['type' => 'CheckBox', 'name' => 'LiveKarte', 'caption' => 'Live map while working (driven path and robot position; vacuums every 30 s, mowers every 60 s)'],

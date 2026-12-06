@@ -502,6 +502,16 @@ check('Roborock-Bereich: app_zoned_clean [[x1, y1, x2, y2, Durchgänge]] in Kart
 FakeRoborock::$rpc = [];
 $t = $rr->BereichReinigen(1.0, 0.5, 2.0, 1.5, -1);
 check('Roborock-Bereich: −1 = ein Durchgang', (FakeRoborock::$rpc[0][1][0][4] ?? null) === 1, json_encode(FakeRoborock::$rpc));
+// 0.66.0 (Forum alsk1 144636/236): Karte um 90° gedreht → dieselben Ecken in der gedrehten Ansicht abgelesen
+// (3,0 × 2,5 m wird 2,5 × 3,0 m; 1,0/0,5 → 2,0/1,0 und 2,0/1,5 → 1,0/2,0, von Hand gedreht) ergeben dasselbe Rechteck.
+$rr->props['KarteDrehung'] = 90;
+FakeRoborock::$rpc = [];
+$t = $rr->BereichReinigen(2.0, 1.0, 1.0, 2.0, 2);
+check('Bereich bei gedrehter Karte: Meter der Anzeige werden in die Originalkarte zurückgerechnet', array_map(function ($a) { return [$a[0], $a[1]]; }, FakeRoborock::$rpc) === [['app_zoned_clean', [[26475, 26475, 27475, 27475, 2]]]], $t . ' ' . json_encode(FakeRoborock::$rpc));
+FakeRoborock::$rpc = [];
+$t = $rr->BereichReinigen(0.5, 2.8, 1.0, 2.9, 1);
+check('… Grenze gilt für die gedrehte Fläche (2,8 m Höhe gibt es nur gedreht)', strpos($t, '⛔') !== 0 && count(FakeRoborock::$rpc) === 1, $t);
+$rr->props['KarteDrehung'] = 0;
 $rr->WriteAttributeString('Karte', json_encode(['geometrie' => ['art' => 'mm', 'x1' => 0, 'y2' => 0, 'b' => 1, 'h' => 1]]));
 FakeRoborock::$rpc = [];
 $t = $rr->BereichReinigen(1.0, 0.5, 2.0, 1.5, 1);

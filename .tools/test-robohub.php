@@ -2094,6 +2094,62 @@ check('Position: 25 % von 12 m = 3,00 m, 50 % von 4,5 m = 2,25 m, −90° → 27
 $geraet->props['PositionVariablen'] = false;
 $planen->invoke($geraet);
 check('Position: Option aus → Variablen entfernt', variable($geraet->InstanceID, 'PositionX') === null && variable($geraet->InstanceID, 'Blickrichtung') === null);
+// 0.66.0 (Forum alsk1 144636/236): Karte zur Anzeige drehen. Testbild 3 × 2 mit rotem Punkt oben links.
+$dg = imagecreatetruecolor(3, 2);
+imagesavealpha($dg, true);
+imagealphablending($dg, false);
+imagefilledrectangle($dg, 0, 0, 2, 1, imagecolorallocatealpha($dg, 0, 0, 0, 127));
+imagesetpixel($dg, 0, 0, imagecolorallocate($dg, 255, 0, 0));
+ob_start();
+imagepng($dg);
+$dgUri = 'data:image/png;base64,' . base64_encode((string)ob_get_clean());
+$dgKarte = ['bild' => $dgUri, 'format' => 1.5, 'marken' => [['id' => 3, 'name' => 'Bad', 'x' => 10.0, 'y' => 20.0]], 'station' => ['x' => 0.0, 'y' => 100.0],
+    'roboter' => ['x' => 25.0, 'y' => 50.0, 'winkel' => -90], 'weg' => [[[10, 20], [30, 40]]],
+    'geometrie' => ['art' => 'raster', 'raster' => 50, 'b' => 240, 'h' => 90, 'links' => 0, 'oben' => 0, 'hoehe' => 90, 'minX' => 0, 'minY' => 0]];
+$dgBild = function (string $uri): array {
+    $i = imagecreatefromstring(base64_decode(substr($uri, 22)));
+    $rot = [];
+    for ($y = 0; $y < imagesy($i); $y++) {
+        for ($x = 0; $x < imagesx($i); $x++) {
+            $c = imagecolorsforindex($i, imagecolorat($i, $x, $y));
+            if ($c['red'] === 255 && $c['alpha'] === 0) { $rot[] = [$x, $y]; }
+        }
+    }
+    $ecke = imagecolorsforindex($i, imagecolorat($i, 1, 1));
+    return ['b' => imagesx($i), 'h' => imagesy($i), 'rot' => $rot, 'durchsichtig' => $ecke['alpha'] === 127];
+};
+check('Drehung 0°: Karte unverändert', RoboHubKartenbild::gedreht($dgKarte, 0) === $dgKarte && RoboHubKartenbild::gedreht($dgKarte, 45) === $dgKarte);
+$d90 = RoboHubKartenbild::gedreht($dgKarte, 90);
+$b90 = $dgBild($d90['bild']);
+check('Drehung 90°: Bild 2 × 3, Punkt oben links → oben rechts, außen bleibt durchsichtig', $b90['b'] === 2 && $b90['h'] === 3 && $b90['rot'] === [[1, 0]] && $b90['durchsichtig'], json_encode($b90));
+check('… Namen, Station, Roboter, Weg im Uhrzeigersinn, Format umgekehrt, Blickrichtung −90°, Breite/Höhe getauscht',
+    [$d90['marken'][0]['x'], $d90['marken'][0]['y']] === [80.0, 10.0] && $d90['marken'][0]['name'] === 'Bad' && [$d90['station']['x'], $d90['station']['y']] === [0.0, 0.0]
+    && [$d90['roboter']['x'], $d90['roboter']['y'], $d90['roboter']['winkel']] === [50.0, 25.0, 180] && $d90['weg'] === [[[80.0, 10.0], [60.0, 30.0]]]
+    && $d90['format'] === 0.667 && [$d90['geometrie']['b'], $d90['geometrie']['h'], $d90['geometrie']['drehung']] === [90, 240, 90], json_encode(array_diff_key($d90, ['bild' => 1])));
+$d180 = RoboHubKartenbild::gedreht($dgKarte, 180);
+$d270 = RoboHubKartenbild::gedreht($dgKarte, 270);
+check('Drehung 180°/270°: Punkt unten rechts bzw. unten links, Station gespiegelt, Format bzw. Maße passend',
+    $dgBild($d180['bild'])['rot'] === [[2, 1]] && $dgBild($d270['bild'])['rot'] === [[0, 2]] && [$d180['station']['x'], $d180['station']['y']] === [100.0, 0.0]
+    && [$d270['station']['x'], $d270['station']['y']] === [100.0, 100.0] && $d180['format'] === 1.5 && $d180['geometrie']['b'] === 240 && $d270['geometrie']['b'] === 90
+    && $d270['roboter']['winkel'] === 0);
+$dSvg = RoboHubKartenbild::gedreht(['bild' => 'data:image/svg+xml;base64,' . base64_encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200"><rect width="100%" height="100%"/></svg>'), 'format' => 1.5], 90);
+$dSvgText = base64_decode(substr($dSvg['bild'], 26));
+check('Mäher-SVG: neue Fläche 200 × 300, Original als inneres SVG fester Größe (100 % bleibt richtig)', strpos($dSvgText, 'viewBox="0 0 200 300"') !== false
+    && strpos($dSvgText, 'translate(200 0) rotate(90)') !== false && strpos($dSvgText, '<svg width="300" height="200"') !== false && $dSvg['format'] === 0.667, $dSvgText);
+check('Unlesbares Bild → gar nicht drehen (Bild und Punkte passen immer zusammen)', RoboHubKartenbild::gedreht(['bild' => 'x', 'marken' => [['x' => 1, 'y' => 2]]], 90) === ['bild' => 'x', 'marken' => [['x' => 1, 'y' => 2]]]);
+$geraet->WriteAttributeString('Karte', json_encode($dgKarte));
+$geraet->props['PositionVariablen'] = true;
+$geraet->props['KarteDrehung'] = 90;
+$planen->invoke($geraet);
+check('Position bei 90°: 50 % von 4,5 m = 2,25 m, 25 % von 12 m = 3,00 m, Blickrichtung 180°', (variable($geraet->InstanceID, 'PositionX')['value'] ?? null) === 2.25
+    && (variable($geraet->InstanceID, 'PositionY')['value'] ?? null) === 3.0 && (variable($geraet->InstanceID, 'Blickrichtung')['value'] ?? null) === 180);
+$dgKachel = kachelJson($geraet->GetVisualizationTile())['karte'] ?? [];
+check('Kachel bekommt die gedrehte Karte, Attribut bleibt ungedreht', ($dgKachel['format'] ?? null) === 0.667 && (float)($dgKachel['marken'][0]['x'] ?? 0) === 80.0
+    && !isset($dgKachel['geometrie']) && (float)json_decode($geraet->ReadAttributeString('Karte'), true)['marken'][0]['x'] === 10.0, json_encode(array_diff_key($dgKachel, ['bild' => 1])));
+$geraet->props['KarteDrehung'] = 0;
+$geraet->props['PositionVariablen'] = false;
+$planen->invoke($geraet);
+check('Formular: Drehung mit vier Stufen und Hinweis', strpos(json_encode(json_decode($geraet->GetConfigurationForm(), true)), '"name":"KarteDrehung"') !== false);
 $geraet->WriteAttributeString('Karte', $kAlt);
 $ohneNamen = RoboHubKartenbild::sauger(['json' => []] + $rohKarte, []);
 check('Räume ganz ohne Namen bekommen trotzdem eigene Farben', ($pz = pngLesen($ohneNamen['bild'])) && $pz['zeilen'][2 * intdiv($pz['b'], 4)][0] >= 4 && $ohneNamen['marken'] === []);

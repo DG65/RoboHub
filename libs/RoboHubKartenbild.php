@@ -607,4 +607,118 @@ final class RoboHubKartenbild
     {
         return pack('N', strlen($daten)) . $typ . $daten . pack('N', crc32($typ . $daten));
     }
+
+    /**
+     * Karte zur Anzeige im Uhrzeigersinn drehen (0/90/180/270°, Forum alsk1 144636/236: ein Roborock legt seine Karte
+     * hochkant an, die App dreht nur die Ansicht). Gedreht wird nur die Darstellung: Bild, alle Prozentpunkte (Namen,
+     * Station, Roboter, Weg), Seitenverhältnis, Blickrichtung und in der Geometrie Breite/Höhe (für Medienobjekt und
+     * „Position X/Y"). Das Attribut „Karte" bleibt ungedreht — Raum-IDs und Hersteller-mm ändern sich nicht.
+     * PNG nur mit GD; ohne GD bleibt die Karte ganz ungedreht (Bild und Punkte passen immer zusammen).
+     */
+    public static function gedreht(array $karte, int $grad): array
+    {
+        $grad = (($grad % 360) + 360) % 360;
+        if (!in_array($grad, [90, 180, 270], true) || (string)($karte['bild'] ?? '') === '') {
+            return $karte;
+        }
+        $bild = self::bildDrehen((string)$karte['bild'], $grad);
+        if ($bild === null) {
+            return $karte;
+        }
+        $karte['bild'] = $bild;
+        $punkt = static function ($p) use ($grad) {
+            if (!is_array($p) || !isset($p['x'], $p['y'])) {
+                return $p;
+            }
+            [$p['x'], $p['y']] = self::prozentDrehen((float)$p['x'], (float)$p['y'], $grad);
+            return $p;
+        };
+        foreach ((array)($karte['marken'] ?? []) as $i => $m) {
+            $karte['marken'][$i] = $punkt($m);
+        }
+        if (isset($karte['station'])) {
+            $karte['station'] = $punkt($karte['station']);
+        }
+        if (is_array($karte['roboter'] ?? null)) {
+            $karte['roboter'] = $punkt($karte['roboter']);
+            if (isset($karte['roboter']['winkel'])) {
+                // Blickrichtung gegen den Uhrzeigersinn, Karte im Uhrzeigersinn gedreht → Winkel nimmt ab.
+                $karte['roboter']['winkel'] = ((((int)$karte['roboter']['winkel'] - $grad) % 360) + 360) % 360;
+            }
+        }
+        foreach ((array)($karte['weg'] ?? []) as $i => $stueck) {
+            foreach ((array)$stueck as $j => $p) {
+                if (is_array($p) && isset($p[0], $p[1])) {
+                    [$karte['weg'][$i][$j][0], $karte['weg'][$i][$j][1]] = self::prozentDrehen((float)$p[0], (float)$p[1], $grad);
+                }
+            }
+        }
+        if ($grad !== 180) {
+            if ((float)($karte['format'] ?? 0) > 0) {
+                $karte['format'] = round(1 / (float)$karte['format'], 3);
+            }
+            if (is_array($karte['geometrie'] ?? null) && isset($karte['geometrie']['b'], $karte['geometrie']['h'])) {
+                [$karte['geometrie']['b'], $karte['geometrie']['h']] = [$karte['geometrie']['h'], $karte['geometrie']['b']];
+            }
+        }
+        if (is_array($karte['geometrie'] ?? null)) {
+            $karte['geometrie']['drehung'] = $grad;
+        }
+        return $karte;
+    }
+
+    /** Punkt in Bild-% um $grad im Uhrzeigersinn drehen (90: oben links → oben rechts). */
+    public static function prozentDrehen(float $x, float $y, int $grad): array
+    {
+        switch ((($grad % 360) + 360) % 360) {
+            case 90:
+                return [round(100 - $y, 2), round($x, 2)];
+            case 180:
+                return [round(100 - $x, 2), round(100 - $y, 2)];
+            case 270:
+                return [round($y, 2), round(100 - $x, 2)];
+            default:
+                return [$x, $y];
+        }
+    }
+
+    /** data-URI (PNG oder SVG) im Uhrzeigersinn drehen; null = geht nicht (kein GD, unlesbar). */
+    private static function bildDrehen(string $uri, int $grad): ?string
+    {
+        if (strncmp($uri, 'data:image/svg+xml;base64,', 26) === 0) {
+            $svg = base64_decode(substr($uri, 26), true);
+            if (!is_string($svg) || !preg_match('/<svg\b[^>]*viewBox="0 0 ([\d.]+) ([\d.]+)"[^>]*>/', $svg, $t)) {
+                return null;
+            }
+            [$b, $h] = [(float)$t[1], (float)$t[2]];
+            // Altes SVG als inneres SVG mit fester Größe (sonst bezögen sich „100%"-Angaben auf die neue Fläche).
+            $innen = preg_replace('/<svg\b/', '<svg width="' . $t[1] . '" height="' . $t[2] . '"', $svg, 1);
+            $innen = preg_replace('/^<\?xml[^>]*>/', '', (string)$innen);
+            $trans = ['90' => 'translate(' . $h . ' 0) rotate(90)', '180' => 'translate(' . $b . ' ' . $h . ') rotate(180)', '270' => 'translate(0 ' . $b . ') rotate(270)'][(string)$grad];
+            [$nb, $nh] = $grad === 180 ? [$b, $h] : [$h, $b];
+            return 'data:image/svg+xml;base64,' . base64_encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $nb . ' ' . $nh . '"><g transform="' . $trans . '">' . $innen . '</g></svg>');
+        }
+        if (strncmp($uri, 'data:image/png;base64,', 22) !== 0 || !function_exists('imagerotate')) {
+            return null;
+        }
+        $png = base64_decode(substr($uri, 22), true);
+        $quelle = is_string($png) ? @imagecreatefromstring($png) : false;
+        if ($quelle === false) {
+            return null;
+        }
+        // Palette mit durchsichtigem Eintrag → echtes Alpha, damit außen durchsichtig bleibt.
+        imagepalettetotruecolor($quelle);
+        imagealphablending($quelle, false);
+        imagesavealpha($quelle, true);
+        $neu = imagerotate($quelle, 360 - $grad, imagecolorallocatealpha($quelle, 0, 0, 0, 127));
+        if ($neu === false) {
+            return null;
+        }
+        imagealphablending($neu, false);
+        imagesavealpha($neu, true);
+        ob_start();
+        imagepng($neu, null, 6);
+        $aus = (string)ob_get_clean();
+        return $aus !== '' ? 'data:image/png;base64,' . base64_encode($aus) : null;
+    }
 }

@@ -136,6 +136,12 @@
             "Also provide the map as an image (media object)": "Karte zusätzlich als Bild bereitstellen (Medienobjekt)",
             "Creates the media object \"Map\" below this robot: rooms, dock, driven path, robot and – if switched on above – room names, transparent outside the map. Fixed scale of 80 pixels per metre, so several maps (e.g. floors) match in IPSView at original size. Updated at most every 3 seconds; switching off removes it again.": "Legt unter diesem Roboter das Medienobjekt „Karte“ an: Räume, Station, gefahrener Weg, Roboter und – wenn oben eingeschaltet – Raumnamen, außerhalb der Karte durchsichtig. Fester Maßstab von 80 Bildpunkten je Meter, damit mehrere Karten (z. B. Geschosse) in IPSView bei Originalgröße zusammenpassen. Wird höchstens alle 3 Sekunden aktualisiert; Ausschalten entfernt es wieder.",
             "Show carpets in the map": "Teppiche in der Karte zeigen",
+            "Rotate map": "Karte drehen",
+            "Not rotated": "Nicht gedreht",
+            "90° clockwise": "90° im Uhrzeigersinn",
+            "180°": "180°",
+            "90° counter-clockwise": "90° gegen den Uhrzeigersinn",
+            "Only changes the display: tile, media object \"Map\", \"Position X/Y\" and the area for cleaning follow the rotated map. Rooms and the map in the robot stay unchanged.": "Ändert nur die Anzeige: Kachel, Medienobjekt „Karte“, „Position X/Y“ und der Bereich zum Reinigen richten sich nach der gedrehten Karte. Räume und die Karte im Roboter bleiben unverändert.",
             "Carpets marked in the app appear as a checkered pattern in the tile and in the map image. So far only Roborock provides them.": "In der App eingetragene Teppiche erscheinen als Karomuster in der Kachel und im Kartenbild. Bisher liefert nur Roborock sie.",
             "Reset also via a variable": "Zurücksetzen auch über eine Variable",
             "Creates the variable \"Reset consumable\" below this robot, e.g. for IPSView. Choosing a part there resets its counter right away — without a confirmation prompt.": "Legt unter diesem Roboter die Variable „Verbrauchsteil zurücksetzen“ an, z. B. für IPSView. Wer dort ein Teil wählt, setzt dessen Zähler sofort zurück – ohne Rückfrage.",
@@ -2143,6 +2149,7 @@
             "Paper": "Papier",
             "Cleaned hair": "Gereinigte Haare",
             "Sundry": "Kleinteile",
+            "• Map can be rotated (0°, 90° clockwise, 180°, 90° counter-clockwise) – only the display: tile, media object \"Map\", \"Position X/Y\" and area cleaning follow the rotated map; rooms and the map in the robot stay unchanged.": "• Karte drehbar (0°, 90° im Uhrzeigersinn, 180°, 90° gegen den Uhrzeigersinn) – nur die Anzeige: Kachel, Medienobjekt „Karte“, „Position X/Y“ und Bereichsreinigung folgen der gedrehten Karte; Räume und die Karte im Roboter bleiben unverändert.",
             "• Roborock: new variable \"Detergent\" for docks with automatic detergent dosing – \"OK\" or \"Empty or missing\" (no fill level), with a hint in the tile when empty. Docks without dosing do not get the variable.": "• Roborock: neue Variable „Reinigungsmittel“ für Stationen mit automatischer Reinigungsmittelzugabe – „In Ordnung“ oder „Leer oder fehlt“ (kein Füllstand), bei leer mit Hinweis in der Kachel. Stationen ohne Zugabe bekommen die Variable nicht.",
             "• Fix: no more \"deprecated\" messages from PHP 8.5 when creating the preview images of obstacle photos.": "• Fix: keine „veraltet“-Meldungen von PHP 8.5 mehr beim Verkleinern der Hindernisfotos."
         }

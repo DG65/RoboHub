@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.66.0 (06.12.2026)
+
+- **Karte drehen** (Forum alsk1 144636/236: ein Roborock legt seine Karte hochkant an, die App dreht nur die Ansicht) —
+  Eigenschaft `KarteDrehung` 0/90/180/270° im Uhrzeigersinn. `RoboHubKartenbild::gedreht()` dreht Bild (PNG per GD
+  `imagerotate`, Mäher-SVG als inneres SVG), alle Prozentpunkte, Format, Blickrichtung und Breite/Höhe der Geometrie.
+  Attribut „Karte“ bleibt ungedreht. Kachel, Medienobjekt und „Position X/Y“ nutzen die gedrehte Karte,
+  `ROBO_BereichReinigen` rechnet die Meter der Anzeige in die Originalkarte zurück. Ohne GD bleibt alles ungedreht.
+
 ## 0.65.0 (06.12.2026)
 
 - **Roborock: Reinigungsmittel** (Forum alsk1 144636/230) — `dss` Bits 10–11 nach python-roborock `clean_fluid_status`:
