@@ -2573,6 +2573,7 @@ $wahlFehler = [];
 foreach ($herstellerListe as $h) {
     $wk = new RoboHubKonto(2290);
     $wk->props['Hersteller'] = $h;
+    $wk->Create();
     $wt = (new ReflectionMethod('RoboHubKonto', 'treiberNeu'))->invoke($wk);
     $erwartet = (new ReflectionClassConstant('RoboHubKonto', 'TREIBER'))->getValue()[$h] ?? 'RoboHubDreame';
     $marke = $wt instanceof RoboHubDreame ? (new ReflectionProperty($wt, 'marke'))->getValue($wt) : $h;
