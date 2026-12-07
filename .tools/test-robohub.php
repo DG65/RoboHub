@@ -2589,9 +2589,9 @@ $ladeCode = 'class IPSModule {} require ' . var_export(dirname(__DIR__) . '/Robo
     . ' $a = array_map("basename", get_included_files()); new RoboHubDreame("mova"); $b = array_map("basename", get_included_files());'
     . ' echo json_encode([$a, array_values(array_diff($b, $a))]);';
 $geladen = json_decode((string)shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($ladeCode) . ' 2>&1'), true);
-check('Konto lädt beim Einbinden keinen Treiber, ein Dreame-Konto nur Dreame + Kartenbild + Treiber-Grundklasse', is_array($geladen)
+check('Konto lädt beim Einbinden keinen Treiber, ein Dreame-Konto nur seine eigenen Dateien (Kern, Teile, Kartenbild, Grundklasse)', is_array($geladen)
     && array_values(array_filter($geladen[0], function ($f) { return strpos($f, 'RoboHub') === 0; })) === ['RoboHubModell.php', 'RoboHubText.php', 'RoboHubFormular.php']
-    && $geladen[1] === ['RoboHubDreame.php', 'RoboHubKartenbild.php', 'RoboHubTreiberBasis.php'], json_encode($geladen));
+    && $geladen[1] === ['RoboHubDreame.php', 'RoboHubKartenbild.php', 'RoboHubTreiberBasis.php', 'RoboHubDreameEinstellungen.php', 'RoboHubDreameKarte.php', 'RoboHubDreameKamera.php'], json_encode($geladen));
 
 // ===========================================================================
 abschnitt('Treiber-Grundklasse (0.67.4)');
