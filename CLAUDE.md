@@ -750,7 +750,8 @@ Der Prüfstand simuliert IPSModule und die Cloud (`FakeCloud` ersetzt nur `http(
 echte Wartezeiten im Prüfstand vermeiden (IPS_Sleep ist dort leer, Schleifen zusätzlich nach Runden begrenzen).
 
 **Laden (0.67.3):** Autoloader in `libs/RoboHubModell.php` — Klasse `RoboHubXyz` muss in `libs/RoboHubXyz.php` stehen (Nebenklassen
-nur, wenn sie ausschließlich aus ihrer Hauptdatei heraus benutzt werden). Neuer Hersteller = Eintrag in `RoboHubKonto::TREIBER`;
+nur, wenn sie ausschließlich aus ihrer Hauptdatei heraus benutzt werden). Neuer Hersteller = Eintrag in `RoboHubKonto::TREIBER` und Klasse `extends RoboHubTreiberBasis` (0.67.4: Debug, HTTP, Leerfassungen —
+nur überschreiben, was der Hersteller kann; Zeitgrenzen per `HTTP_ZEIT`/`HTTP_VERBINDEN`);
 keine Treiber per `require_once` ins Konto ziehen (Prüfstand wacht darüber).
 Mutationsprobe 11.10.2026: 10/10 gezielt eingebaute Fehler gefangen. Live-Test bleibt
 Pflicht: Dietmars Aqua10 Ultra Roller Complete (Dreamehome) und MOVA-Mäher (MOVAhome).

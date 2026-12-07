@@ -28,11 +28,9 @@ declare(strict_types=1);
 // Noch nicht gebaut: Zeitpläne (Kalender), Messerzeit zurücksetzen.
 // ===========================================================================
 
-class RoboHubHusqvarna implements RoboHubTreiber, RoboHubBefehlsumfang
+class RoboHubHusqvarna extends RoboHubTreiberBasis implements RoboHubBefehlsumfang
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
+    protected const HTTP_ZEIT = 15;
     /** Sekunden, die ein Abruf von /mowers für alle Mäher gilt (Prüfstand: 0). */
     public $zwischenspeicherSekunden = 300;
 
@@ -292,11 +290,6 @@ class RoboHubHusqvarna implements RoboHubTreiber, RoboHubBefehlsumfang
         return ['raeume' => $raeume, 'bild' => '', 'marken' => [], 'station' => null];
     }
 
-    public function liveKarte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     /** Husqvarna bietet (noch) kein „Orten“. */
     public function befehlsumfang(array $buendel, array $geraet): array
     {
@@ -449,26 +442,6 @@ class RoboHubHusqvarna implements RoboHubTreiber, RoboHubBefehlsumfang
         clearstatcache(true, $datei);
     }
 
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
-    }
-
     // =================================================================
     // HTTP
     // =================================================================
@@ -508,34 +481,4 @@ class RoboHubHusqvarna implements RoboHubTreiber, RoboHubBefehlsumfang
         return is_array($j) ? $j : [];
     }
 
-    /** curl wie die anderen Treiber; im Prüfstand ersetzbar. */
-    protected function http(string $methode, string $url, array $headers, ?string $body): array
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CUSTOMREQUEST  => $methode,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 15,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_ENCODING       => '',
-        ]);
-        if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-        $text = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fehler = curl_error($ch);
-        if ($text === false) {
-            return [0, $fehler];
-        }
-        return [$status, (string)$text];
-    }
-
-    protected function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

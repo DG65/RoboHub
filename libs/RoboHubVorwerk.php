@@ -21,11 +21,8 @@ declare(strict_types=1);
 // Nicht gebaut: Spot-Reinigung, Eco/Turbo- und Navigationswahl, Zeitplan, Karte.
 // ===========================================================================
 
-class RoboHubVorwerk implements RoboHubTreiber
+class RoboHubVorwerk extends RoboHubTreiberBasis
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
     private const AUTH = 'https://mykobold.eu.auth0.com/';
     private const CLIENT = 'KY4YbVAvtgB7lp8vIbWQ7zLk3hssZlhR';
     private const BEEHIVE = 'https://beehive.ksecosys.com/';
@@ -300,11 +297,6 @@ class RoboHubVorwerk implements RoboHubTreiber
         return [(string)($antwort['data']['mapId'] ?? ''), $bereiche];
     }
 
-    public function liveKarte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     public function befehl(array $buendel, array $geraet, string $befehl, array $parameter): string
     {
         $r = $this->roboter($buendel, $geraet);
@@ -373,31 +365,6 @@ class RoboHubVorwerk implements RoboHubTreiber
         throw new RoboHubFehler(RoboHubText::t('Resetting wear parts on the Kobold is only possible in the MyKobold app.'));
     }
 
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
-    }
-
     // =================================================================
     // Signierte Nachricht an den Roboter (robot.py Auth, kobold-client.js _message)
     // =================================================================
@@ -448,34 +415,4 @@ class RoboHubVorwerk implements RoboHubTreiber
         return $j;
     }
 
-    /** curl wie die anderen Treiber (Zertifikat wird geprüft); im Prüfstand ersetzbar. */
-    protected function http(string $methode, string $url, array $headers, ?string $body): array
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CUSTOMREQUEST  => $methode,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 20,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_ENCODING       => '',
-        ]);
-        if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-        $text = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fehler = curl_error($ch);
-        if ($text === false) {
-            return [0, $fehler];
-        }
-        return [$status, (string)$text];
-    }
-
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

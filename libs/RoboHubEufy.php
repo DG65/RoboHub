@@ -26,11 +26,8 @@ declare(strict_types=1);
 // Amazon Root CA 1 geprüft). Ältere reine Tuya-Geräte (ohne MQTT) unterstützt RoboHub nicht.
 // ===========================================================================
 
-class RoboHubEufy implements RoboHubTreiber
+class RoboHubEufy extends RoboHubTreiberBasis
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
     private const ANMELDUNG = [
         ['https://home-api.eufylife.com/v1/user/v2/email/login', 'eufy-app', '8FHf22gaTKu7MZXqz5zytw', 'Health'],
         ['https://home-api.eufylife.com/v1/user/email/login', 'eufyhome-app', 'GQCpr9dSp3uQpsOMgJ4xQ', 'Home'],
@@ -472,78 +469,13 @@ class RoboHubEufy implements RoboHubTreiber
         }
     }
 
-    public function karte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
-    public function liveKarte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     public function zuruecksetzen(array $buendel, array $geraet, string $teil): string
     {
         throw new RoboHubFehler(RoboHubText::t('Resetting wear parts on Eufy is (still) only possible in the app.'));
-    }
-
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
     }
 
     // =================================================================
     // HTTP
     // =================================================================
 
-    /** curl mit Zertifikatsprüfung (System-Wurzeln); im Prüfstand ersetzbar. */
-    protected function http(string $methode, string $url, array $headers, ?string $body): array
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CUSTOMREQUEST  => $methode,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 20,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_ENCODING       => '',
-        ]);
-        if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-        $text = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fehler = curl_error($ch);
-        if ($text === false) {
-            return [0, $fehler];
-        }
-        return [$status, (string)$text];
-    }
-
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

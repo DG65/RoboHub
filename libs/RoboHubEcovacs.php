@@ -22,11 +22,8 @@ declare(strict_types=1);
 // Noch nicht gebaut: Kartenbild, Echtzeit, Zeitpläne, Geräte mit XML-Protokoll.
 // ===========================================================================
 
-class RoboHubEcovacs implements RoboHubTreiber
+class RoboHubEcovacs extends RoboHubTreiberBasis
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
     private const CLIENT_KEY = '1520391301804';
     private const CLIENT_SECRET = '6c319b2a5cd3e66e39159c2e28f2fce9';
     private const AUTH_CLIENT_KEY = '1520391491841';
@@ -568,11 +565,6 @@ class RoboHubEcovacs implements RoboHubTreiber
         return ['raeume' => $raeume, 'bild' => '', 'marken' => [], 'station' => null];
     }
 
-    public function liveKarte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     // =================================================================
     // Befehle
     // =================================================================
@@ -677,31 +669,6 @@ class RoboHubEcovacs implements RoboHubTreiber
     // Echtzeit: noch nicht gebaut
     // =================================================================
 
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
-    }
-
     // =================================================================
     // Gerätebefehl über iot/devmanager.do
     // =================================================================
@@ -798,34 +765,4 @@ class RoboHubEcovacs implements RoboHubTreiber
         return $j;
     }
 
-    /** curl wie die anderen Treiber; im Prüfstand ersetzbar. */
-    protected function http(string $methode, string $url, array $headers, ?string $body): array
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CUSTOMREQUEST  => $methode,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 20,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_ENCODING       => '',
-        ]);
-        if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-        $text = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fehler = curl_error($ch);
-        if ($text === false) {
-            return [0, $fehler];
-        }
-        return [$status, (string)$text];
-    }
-
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

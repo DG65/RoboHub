@@ -32,11 +32,8 @@ declare(strict_types=1);
 // Nicht gebaut: Räume/Karte (verschlüsselte Kartendatei), Echtzeit, Stationsaufgaben.
 // ===========================================================================
 
-class RoboHubKaercher implements RoboHubTreiber
+class RoboHubKaercher extends RoboHubTreiberBasis
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
     private const TENANT = '1528983614213726208';
     private const PROJEKT = 'android_iot.karcher';
 
@@ -401,44 +398,9 @@ class RoboHubKaercher implements RoboHubTreiber
             'version' => $version, 'params' => $params], JSON_UNESCAPED_SLASHES);
     }
 
-    public function karte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
-    public function liveKarte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     public function zuruecksetzen(array $buendel, array $geraet, string $teil): string
     {
         throw new RoboHubFehler(RoboHubText::t('Resetting wear parts on Kärcher is (still) only possible in the app.'));
-    }
-
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
     }
 
     // =================================================================
@@ -612,10 +574,4 @@ class RoboHubKaercher implements RoboHubTreiber
         return [$status, (string)$text];
     }
 
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

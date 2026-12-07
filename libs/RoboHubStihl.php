@@ -25,11 +25,8 @@ declare(strict_types=1);
 // RMI-Startpunkte/Kantenschnitt.
 // ===========================================================================
 
-class RoboHubStihl implements RoboHubTreiber, RoboHubBefehlsumfang
+class RoboHubStihl extends RoboHubTreiberBasis implements RoboHubBefehlsumfang
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
     // --- Neue Generation (const.py) ---
     private const B2C = 'https://login.stihl.com/stihlidproduction.onmicrosoft.com/';
     private const B2C_POLICY = 'b2c_1a_production_flow_signin';
@@ -524,11 +521,6 @@ class RoboHubStihl implements RoboHubTreiber, RoboHubBefehlsumfang
         return ['raeume' => $raeume, 'bild' => '', 'marken' => [], 'station' => null];
     }
 
-    public function liveKarte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     /** Ältere iMOW-Generation (rmi) nur Start und Heimfahrt, sonst ohne „Stopp“ und „Orten“. */
     public function befehlsumfang(array $buendel, array $geraet): array
     {
@@ -594,31 +586,6 @@ class RoboHubStihl implements RoboHubTreiber, RoboHubBefehlsumfang
     public function zuruecksetzen(array $buendel, array $geraet, string $teil): string
     {
         throw new RoboHubFehler(RoboHubText::t('Resetting wear parts on STIHL iMOW is only possible in the app.'));
-    }
-
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
     }
 
     // =================================================================
@@ -760,10 +727,4 @@ class RoboHubStihl implements RoboHubTreiber, RoboHubBefehlsumfang
         return [$status, (string)$text, $kopf];
     }
 
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

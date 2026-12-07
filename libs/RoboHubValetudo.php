@@ -30,11 +30,10 @@ require_once __DIR__ . '/RoboHubKartenbild.php';
 // Nicht gebaut: Echtzeit (SSE), Zonen, Nicht stören, Timer.
 // ===========================================================================
 
-class RoboHubValetudo implements RoboHubTreiber, RoboHubBefehlsumfang
+class RoboHubValetudo extends RoboHubTreiberBasis implements RoboHubBefehlsumfang
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
+    protected const HTTP_ZEIT = 15;
+    protected const HTTP_VERBINDEN = 5;
     /** Vom Konto beim Koppeln gesetzt: ['benutzer' => …, 'passwort' => …] (nur bei Zugangsschutz). */
     public $zugang = [];
 
@@ -614,31 +613,6 @@ class RoboHubValetudo implements RoboHubTreiber, RoboHubBefehlsumfang
         throw new RoboHubFehler(RoboHubText::t('This part cannot be reset on Valetudo: %s', $teil));
     }
 
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
-    }
-
     // =================================================================
     // HTTP
     // =================================================================
@@ -686,33 +660,4 @@ class RoboHubValetudo implements RoboHubTreiber, RoboHubBefehlsumfang
         }
     }
 
-    protected function http(string $methode, string $url, array $headers, ?string $body): array
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CUSTOMREQUEST  => $methode,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 15,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_ENCODING       => '',
-        ]);
-        if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-        $text = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fehler = curl_error($ch);
-        if ($text === false) {
-            return [0, $fehler];
-        }
-        return [$status, (string)$text];
-    }
-
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

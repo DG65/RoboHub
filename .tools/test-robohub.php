@@ -2589,9 +2589,38 @@ $ladeCode = 'class IPSModule {} require ' . var_export(dirname(__DIR__) . '/Robo
     . ' $a = array_map("basename", get_included_files()); new RoboHubDreame("mova"); $b = array_map("basename", get_included_files());'
     . ' echo json_encode([$a, array_values(array_diff($b, $a))]);';
 $geladen = json_decode((string)shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($ladeCode) . ' 2>&1'), true);
-check('Konto lädt beim Einbinden keinen Treiber, ein Dreame-Konto nur Dreame + Kartenbild', is_array($geladen)
+check('Konto lädt beim Einbinden keinen Treiber, ein Dreame-Konto nur Dreame + Kartenbild + Treiber-Grundklasse', is_array($geladen)
     && array_values(array_filter($geladen[0], function ($f) { return strpos($f, 'RoboHub') === 0; })) === ['RoboHubModell.php', 'RoboHubText.php', 'RoboHubFormular.php']
-    && $geladen[1] === ['RoboHubDreame.php', 'RoboHubKartenbild.php'], json_encode($geladen));
+    && $geladen[1] === ['RoboHubDreame.php', 'RoboHubKartenbild.php', 'RoboHubTreiberBasis.php'], json_encode($geladen));
+
+// ===========================================================================
+abschnitt('Treiber-Grundklasse (0.67.4)');
+$alleTreiber = ['RoboHubDreame', 'RoboHubRoborock', 'RoboHubXiaomi', 'RoboHubWorx', 'RoboHubEcovacs', 'RoboHubIrobot', 'RoboHubHusqvarna',
+    'RoboHubGardena', 'RoboHubNavimow', 'RoboHubIndego', 'RoboHubNarwal', 'RoboHubValetudo', 'RoboHubStihl', 'RoboHubAlko', 'RoboHubVorwerk',
+    'RoboHubMiele', 'RoboHubKaercher', 'RoboHubEufy', 'RoboHubEufyMaeher'];
+check('alle Treiber erben von RoboHubTreiberBasis', array_values(array_filter($alleTreiber, function ($k) { return !is_subclass_of($k, 'RoboHubTreiberBasis'); })) === []);
+// Zeitgrenzen wie vor dem Umbau je Treiber (Sekunden gesamt / Verbindungsaufbau).
+$zeitSoll = ['RoboHubDreame' => [15, 8], 'RoboHubRoborock' => [15, 8], 'RoboHubHusqvarna' => [15, 8], 'RoboHubWorx' => [15, 8], 'RoboHubValetudo' => [15, 5],
+    'RoboHubAlko' => [30, 8], 'RoboHubIndego' => [30, 8], 'RoboHubNavimow' => [30, 8],
+    'RoboHubEcovacs' => [20, 8], 'RoboHubEufy' => [20, 8], 'RoboHubEufyMaeher' => [20, 8], 'RoboHubMiele' => [20, 8], 'RoboHubVorwerk' => [20, 8]];
+$zeitIst = [];
+foreach ($zeitSoll as $k => $_) {
+    $zeitIst[$k] = [(new ReflectionClassConstant($k, 'HTTP_ZEIT'))->getValue(), (new ReflectionClassConstant($k, 'HTTP_VERBINDEN'))->getValue()];
+}
+check('HTTP-Zeitgrenzen je Treiber unverändert', $zeitIst === $zeitSoll, json_encode($zeitIst));
+check('Kärcher (gepinntes Zertifikat) und STIHL (Kopfzeilen) behalten ihren eigenen HTTP-Weg',
+    (new ReflectionMethod('RoboHubKaercher', 'http'))->getDeclaringClass()->getName() === 'RoboHubKaercher'
+    && (new ReflectionMethod('RoboHubStihl', 'http'))->getDeclaringClass()->getName() === 'RoboHubStihl');
+$hb = (new ReflectionMethod('RoboHubTreiberBasis', 'http'));
+$hErg = $hb->invoke(new RoboHubMiele(), 'GET', 'http://127.0.0.1:1/', [], null);
+check('gemeinsamer HTTP-Weg: Verbindungsfehler → [0, Fehlertext]', $hErg[0] === 0 && $hErg[1] !== '', json_encode($hErg));
+$leer = new RoboHubAlko();
+check('Leerfassungen: keine Karte, keine Echtzeit', $leer->karte([], []) === ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null]
+    && $leer->echtzeitMoeglich() === false && $leer->mqttZiel([], []) === ['', 0] && $leer->mqttTopic([], []) === '' && $leer->mqttZugang([]) === ['', ''] && $leer->pushLesen('x') === []);
+$dbgZeilen = [];
+$leer->debug = function (string $t, string $x) use (&$dbgZeilen) { $dbgZeilen[] = $t . ':' . $x; };
+(new ReflectionMethod($leer, 'dbg'))->invoke($leer, 'Test', 'ok');
+check('Debug-Kanal der Grundklasse', $dbgZeilen === ['Test:ok']);
 
 require __DIR__ . '/test-roborock.inc.php';
 require __DIR__ . '/test-xiaomi.inc.php';

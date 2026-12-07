@@ -23,11 +23,8 @@ require_once __DIR__ . '/RoboHubKartenbild.php';
 // Noch nicht gebaut: Räume (Namen nur in der Cloud), Karte, Echtzeit, Zeitpläne.
 // ===========================================================================
 
-class RoboHubIrobot implements RoboHubTreiber
+class RoboHubIrobot extends RoboHubTreiberBasis
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
     /** Mindestzuhörzeit beim Abruf während der Fahrt (Positionen sammeln); im Prüfstand kürzer. */
     public $posenFenster = 5.0;
 
@@ -727,11 +724,6 @@ class RoboHubIrobot implements RoboHubTreiber
         throw new RoboHubFehler(RoboHubText::t('A Roomba does not report wear parts locally — resetting only in the iRobot app.'));
     }
 
-    public function karte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     /**
      * Live-Karte aus den beim Abruf gesammelten Positionen — ohne eigene Verbindung (der
      * Roboter erlaubt nur eine). Ohne bekannte Position: keine Karte.
@@ -800,35 +792,4 @@ class RoboHubIrobot implements RoboHubTreiber
     // Echtzeit über die Konto-Verbindung: nicht vorgesehen (eine Verbindung je Roboter)
     // =================================================================
 
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
-    }
-
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

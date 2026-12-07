@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.4 (07.12.2026)
+
+- **Treiber-Grundklasse** `libs/RoboHubTreiberBasis.php` (abstrakt, implementiert `RoboHubTreiber`): `$debug`, `dbg()`, `http()` (curl,
+  Zeitgrenzen über `HTTP_ZEIT`/`HTTP_VERBINDEN`, je Treiber als Konstante) und Leerfassungen für `karte`, `liveKarte`, `echtzeitMoeglich`,
+  `mqttZiel`/`mqttTopic`/`mqttZugang`, `pushLesen`. Aus 17 Treibern nur wortgleiche Fassungen entfernt (Skript-Abgleich der normalisierten
+  Methodentexte), libs 19.003 → 18.067 Zeilen. Kärcher (gepinntes Zertifikat) und STIHL (Kopfzeilen) behalten ihr eigenes `http()`.
+  Zeitgrenzen je Treiber unverändert (Prüfstand vergleicht sie). Gegenproben: Valetudo-Verbindungszeit, Basis-Echtzeit, Dreame-Echtzeit gefangen.
+- Prüfstand: Treiberwahl-Prüfung ohne PHP-Warnungen (`Create()` vor `treiberNeu`).
+
 ## 0.67.3 (07.12.2026)
 
 - **Treiber nur bei Bedarf laden** — `RoboHubModell.php` registriert einen Autoloader (Klasse `RoboHubXyz` → `libs/RoboHubXyz.php`),

@@ -30,11 +30,9 @@ require_once __DIR__ . '/RoboHubRoborockQ7Karte.php';
 // unterstützt" gemeldet).
 // ===========================================================================
 
-class RoboHubRoborock implements RoboHubTreiber
+class RoboHubRoborock extends RoboHubTreiberBasis
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
+    protected const HTTP_ZEIT = 15;
     /**
      * Dauerhafte Verbindung des Kontos (0.50.0, Forum alsk1 144636/140): steht sie, setzt das Konto hier
      * fn(string $abo, string $ziel, array $rahmen, callable $verarbeite, float $frist): void — dann laufen alle
@@ -1146,11 +1144,6 @@ PEM;
         return in_array($code, [4, 5], true) ? self::MQTT_DROSSEL_S : 0;
     }
 
-    public function pushLesen(string $payload): array
-    {
-        return [];
-    }
-
     /**
      * Unaufgeforderte Meldung eines Geräts (Thema rr/m/o/…/<duid>) → [duid => [Feld => Wert]].
      * Antworten auf Anfragen (dps 102) holt sich die wartende Anfrage selbst — hier übergangen.
@@ -1764,34 +1757,4 @@ PEM;
         return $j;
     }
 
-    /** Wie RoboHubDreame::http — curl, damit POST geht; im Prüfstand ersetzbar. */
-    protected function http(string $methode, string $url, array $headers, ?string $body): array
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CUSTOMREQUEST  => $methode,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 15,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_ENCODING       => '',
-        ]);
-        if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-        $text = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fehler = curl_error($ch);
-        if ($text === false) {
-            return [0, $fehler];
-        }
-        return [$status, (string)$text];
-    }
-
-    protected function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

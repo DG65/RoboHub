@@ -25,11 +25,9 @@ declare(strict_types=1);
 // Nicht gebaut: Kartenbild (SVG), Kalender, SmartMowing, Meldungen.
 // ===========================================================================
 
-class RoboHubIndego implements RoboHubTreiber, RoboHubBefehlsumfang
+class RoboHubIndego extends RoboHubTreiberBasis implements RoboHubBefehlsumfang
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
+    protected const HTTP_ZEIT = 30;
     private const CLIENT_ID = '65bb8c9d-1070-4fb4-aa95-853618acc876';
     private const B2C = 'https://prodindego.b2clogin.com/prodindego.onmicrosoft.com/b2c_1a_signup_signin/oauth2/v2.0/';
     private const SCOPE = 'openid profile email offline_access https://prodindego.onmicrosoft.com/indego-mobile-api/Indego.Mower.User';
@@ -299,45 +297,9 @@ class RoboHubIndego implements RoboHubTreiber, RoboHubBefehlsumfang
         return RoboHubText::t('Command "%s" sent.', RoboHubText::wert($text));
     }
 
-    public function karte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
-    public function liveKarte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     public function zuruecksetzen(array $buendel, array $geraet, string $teil): string
     {
         throw new RoboHubFehler(RoboHubText::t('Resetting wear parts on Indego is only possible in the app.'));
-    }
-
-    /** Keine Echtzeit — der Client Socket am Konto bleibt geschlossen. */
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
     }
 
     // =================================================================
@@ -373,34 +335,4 @@ class RoboHubIndego implements RoboHubTreiber, RoboHubBefehlsumfang
         return is_array($j) ? $j : [];
     }
 
-    /** curl wie die anderen Treiber; im Prüfstand ersetzbar. */
-    protected function http(string $methode, string $url, array $headers, ?string $body): array
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CUSTOMREQUEST  => $methode,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 30,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_ENCODING       => '',
-        ]);
-        if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-        $text = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fehler = curl_error($ch);
-        if ($text === false) {
-            return [0, $fehler];
-        }
-        return [$status, (string)$text];
-    }
-
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

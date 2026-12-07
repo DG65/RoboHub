@@ -24,11 +24,8 @@ declare(strict_types=1);
 // — in ioBroker auskommentiert, Format unbelegt).
 // ===========================================================================
 
-class RoboHubMiele implements RoboHubTreiber, RoboHubBefehlsumfang
+class RoboHubMiele extends RoboHubTreiberBasis implements RoboHubBefehlsumfang
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
     /** Vom Konto vor der Anmeldung gesetzt: ['clientId' => …, 'clientSecret' => …]. */
     public $zusatz = [];
 
@@ -266,44 +263,9 @@ class RoboHubMiele implements RoboHubTreiber, RoboHubBefehlsumfang
         $this->anfrage($buendel, 'PUT', 'v1/devices/' . rawurlencode($id) . '/actions', $body);
     }
 
-    public function karte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
-    public function liveKarte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     public function zuruecksetzen(array $buendel, array $geraet, string $teil): string
     {
         throw new RoboHubFehler(RoboHubText::t('Resetting wear parts on the Miele Scout is only possible in the app.'));
-    }
-
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
     }
 
     // =================================================================
@@ -335,34 +297,4 @@ class RoboHubMiele implements RoboHubTreiber, RoboHubBefehlsumfang
         return is_array($j) ? $j : [];
     }
 
-    /** curl wie die anderen Treiber; im Prüfstand ersetzbar. */
-    protected function http(string $methode, string $url, array $headers, ?string $body): array
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CUSTOMREQUEST  => $methode,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 20,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_ENCODING       => '',
-        ]);
-        if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-        $text = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fehler = curl_error($ch);
-        if ($text === false) {
-            return [0, $fehler];
-        }
-        return [$status, (string)$text];
-    }
-
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

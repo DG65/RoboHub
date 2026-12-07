@@ -26,8 +26,9 @@ require_once __DIR__ . '/RoboHubKartenbild.php';
 //   • Unbekannte/fehlende Werte bleiben null, nie 0.
 // ===========================================================================
 
-class RoboHubDreame implements RoboHubTreiber
+class RoboHubDreame extends RoboHubTreiberBasis
 {
+    protected const HTTP_ZEIT = 15;
     private const MARKEN = [
         'dreame' => [
             'domain'  => 'iot.dreame.tech',
@@ -51,9 +52,6 @@ class RoboHubDreame implements RoboHubTreiber
 
     // Erneuern, wenn der Zugangsschlüssel in weniger als 10 min abläuft.
     private const ERNEUERN_VORLAUF_S = 600;
-
-    /** Optionaler Debug-Kanal: function(string $thema, string $text). */
-    public $debug = null;
 
     private $marke;
 
@@ -3006,39 +3004,4 @@ PEM;
         return preg_match('/^[a-z]{2}$/', $region) ? $region : 'eu';
     }
 
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
-
-    /**
-     * Ein HTTP-Aufruf; Rückgabe [Statuscode, Text] — Status 0 bei
-     * Verbindungsfehler (Text = Fehlermeldung). Eigene Methode, damit der
-     * Prüfstand sie ersetzen kann. curl statt Sys_GetURLContentEx, weil
-     * diese kein POST kann (SUITE.md Stolperstein 11).
-     */
-    protected function http(string $methode, string $url, array $headers, ?string $body): array
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CUSTOMREQUEST  => $methode,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 15,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_ENCODING       => '',
-        ]);
-        if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-        $text = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fehler = curl_error($ch);
-        if ($text === false) {
-            return [0, $fehler];
-        }
-        return [$status, (string)$text];
-    }
 }

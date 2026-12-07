@@ -28,10 +28,8 @@ declare(strict_types=1);
 // E18/C15 nutzen vermutlich dasselbe Protokoll, belegt ist das nicht.
 // ===========================================================================
 
-class RoboHubEufyMaeher implements RoboHubTreiber, RoboHubBefehlsumfang
+class RoboHubEufyMaeher extends RoboHubTreiberBasis implements RoboHubBefehlsumfang
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
     /** Vom Konto gesetzt: ['ip' => 'a.b.c.d[, …]']. */
     public $zusatz = [];
     /** Sekunden, die eine Abfrage auf die Meldung von DP 107/108 wartet (Prüfstand kürzer). */
@@ -638,39 +636,9 @@ class RoboHubEufyMaeher implements RoboHubTreiber, RoboHubBefehlsumfang
         throw new RoboHubFehler(RoboHubText::t('Resetting wear parts on the Eufy mower is only possible in the app.'));
     }
 
-    public function karte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     public function liveKarte(array $buendel, array $geraet): array
     {
         return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null, 'weg' => [], 'roboter' => null, 'geometrie' => null];
-    }
-
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
     }
 
     // =================================================================
@@ -710,35 +678,6 @@ class RoboHubEufyMaeher implements RoboHubTreiber, RoboHubBefehlsumfang
         return RoboHubTuyaVerbindung::oeffnen($ip, self::PORT, 3.0);
     }
 
-    protected function http(string $methode, string $url, array $headers, ?string $body): array
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CUSTOMREQUEST  => $methode,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 20,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_ENCODING       => '',
-        ]);
-        if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-        $text = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fehler = curl_error($ch);
-        if ($text === false) {
-            return [0, $fehler];
-        }
-        return [$status, (string)$text];
-    }
-
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }
 
 /**

@@ -31,11 +31,9 @@ declare(strict_types=1);
 // Konto-Verbindung, Messer-Rücksetzen.
 // ===========================================================================
 
-class RoboHubWorx implements RoboHubTreiber, RoboHubBefehlsumfang
+class RoboHubWorx extends RoboHubTreiberBasis implements RoboHubBefehlsumfang
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
+    protected const HTTP_ZEIT = 15;
     /** @var string */
     private $marke;
 
@@ -340,16 +338,6 @@ PEM;
     // Räume, Karte, Befehle
     // =================================================================
 
-    public function karte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
-    public function liveKarte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     /** Die Mäher kennen nur Start, Pause und Heimfahrt — „Stopp“ wäre dieselbe Pause (Forum baraka 144636/89). */
     public function befehlsumfang(array $buendel, array $geraet): array
     {
@@ -480,31 +468,6 @@ PEM;
     // Echtzeit über die Konto-Verbindung: noch nicht gebaut
     // =================================================================
 
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
-    }
-
     // =================================================================
     // HTTP
     // =================================================================
@@ -545,34 +508,4 @@ PEM;
         return $j;
     }
 
-    /** curl wie die anderen Treiber; im Prüfstand ersetzbar. */
-    protected function http(string $methode, string $url, array $headers, ?string $body): array
-    {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CUSTOMREQUEST  => $methode,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 15,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_ENCODING       => '',
-        ]);
-        if ($body !== null) {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        }
-        $text = curl_exec($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $fehler = curl_error($ch);
-        if ($text === false) {
-            return [0, $fehler];
-        }
-        return [$status, (string)$text];
-    }
-
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }

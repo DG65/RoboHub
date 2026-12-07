@@ -29,11 +29,8 @@ declare(strict_types=1);
 // Verbrauchsteile, Echtzeit über eine Dauerverbindung.
 // ===========================================================================
 
-class RoboHubNarwal implements RoboHubTreiber
+class RoboHubNarwal extends RoboHubTreiberBasis
 {
-    /** @var callable|null fn(string $thema, string $text) */
-    public $debug = null;
-
     /** Sekunden, die eine Abfrage auf eine Rundmeldung wartet (Prüfstand kürzer). */
     public $rundmeldungWarten = 3.0;
     /** Sekunden, die ein Befehl aufs Aufwachen wartet. */
@@ -338,11 +335,6 @@ class RoboHubNarwal implements RoboHubTreiber
         return [(int)self::pbEins($k, 1, 0), $raeume];
     }
 
-    public function liveKarte(array $buendel, array $geraet): array
-    {
-        return ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
-    }
-
     // =================================================================
     // Befehle
     // =================================================================
@@ -419,31 +411,6 @@ class RoboHubNarwal implements RoboHubTreiber
     public function zuruecksetzen(array $buendel, array $geraet, string $teil): string
     {
         throw new RoboHubFehler(RoboHubText::t('Resetting wear parts is not built in for Narwal yet — please use the app.'));
-    }
-
-    public function echtzeitMoeglich(): bool
-    {
-        return false;
-    }
-
-    public function mqttZiel(array $geraete, array $buendel): array
-    {
-        return ['', 0];
-    }
-
-    public function mqttTopic(array $geraet, array $buendel): string
-    {
-        return '';
-    }
-
-    public function mqttZugang(array $buendel): array
-    {
-        return ['', ''];
-    }
-
-    public function pushLesen(string $payload): array
-    {
-        return [];
     }
 
     // =================================================================
@@ -685,12 +652,6 @@ class RoboHubNarwal implements RoboHubTreiber
         return RoboHubNarwalVerbindung::oeffnen($ip, self::PORT, microtime(true) + 8);
     }
 
-    private function dbg(string $thema, string $text): void
-    {
-        if (is_callable($this->debug)) {
-            ($this->debug)($thema, $text);
-        }
-    }
 }
 
 /** Unverschlüsseltes WebSocket zum Narwal (RFC 6455), ganze Binärnachrichten. */
