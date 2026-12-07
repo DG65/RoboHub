@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.67.2' => [
+            '• Dreame: the live map of newer models (e.g. Aqua 20) is now read with the right pixel format – before, rooms were mixed up and the map was not cut at the room outlines during cleaning, so it looked like an older map.',
+        ],
         '0.67.1' => [
             '• Dreame: debug "Karte"/"Live-Karte" and the map object info show which map a frame belongs to (map number, saveMapId, curid) – to find out why another map appears during cleaning.',
         ],

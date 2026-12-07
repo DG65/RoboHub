@@ -663,19 +663,26 @@ final class RoboHubKartenbild
         return $seg > 0 ? 100 + $seg : self::AUSSEN;
     }
 
-    /** Variante wählen: „fsm" = Rahmenkarte; sonst die, deren Räume am besten zu seg_inf passen. */
+    /**
+     * Variante wählen: die, deren Räume am besten zu seg_inf bzw. der Raumliste passen.
+     * „fsm" = Rahmenkarte → Kandidat „rahmen". Karten der zweiten Generation (saveMapId/cover/diff/curtain,
+     * Tasshack map.py decode_map_partial → version 3) prüft Tasshack zuerst als v3, auch bei fsm = 1 —
+     * Aqua 20 r501ua schickt solche Live-Rahmen (Forum mik 144995/49). Darum bei fsm beide werten.
+     */
     private static function waehleKodierung(string $pixel, array $json, array $segInf): string
     {
-        if ((int)($json['fsm'] ?? 0) === 1) {
+        $rahmen = (int)($json['fsm'] ?? 0) === 1;
+        $zweiteGeneration = isset($json['saveMapId']) || isset($json['cover']) || isset($json['diff']) || isset($json['curtain']);
+        if ($rahmen && !$zweiteGeneration) {
             return 'rahmen';
         }
         if ($segInf === []) {
-            return 'standard';
+            return $rahmen ? 'v3' : 'standard';
         }
         $zaehler = count_chars($pixel, 1);
-        $beste = 'standard';
+        $beste = $rahmen ? 'v3' : 'standard';
         $besterWert = PHP_INT_MIN;
-        foreach (['standard', 'v3'] as $k) {
+        foreach ($rahmen ? ['v3', 'rahmen'] : ['standard', 'v3'] as $k) {
             $wert = 0;
             foreach ($zaehler as $p => $n) {
                 $klasse = self::klassifiziere($k, $p);

@@ -845,6 +845,13 @@ check('Station 0/0 = unbekannt → keine Markierung', $kb3['station'] === null);
 $rahmen = RoboHubKartenbild::sauger(['json' => ['seg_inf' => ['3' => []], 'fsm' => 1], 'breite' => 2, 'hoehe' => 1, 'raster' => 50, 'links' => 0, 'oben' => 0, 'station' => [0, 0], 'pixel' => chr(3 << 2) . chr(63 << 2)], [3 => 'Flur']);
 $pr = pngLesen($rahmen['bild']);
 check('Rahmenkarte (fsm=1): Raum = Bits 2–7, 63 = Wand', $rahmen['kodierung'] === 'rahmen' && $pr && $pr['zeilen'][0][0] >= 3 && end($pr['zeilen'][0]) === 1);
+// Live-Rahmen zweiter Generation (Aqua 20 r501ua, mik 144995/49): fsm = 1 UND saveMapId, Punkte aber v3-kodiert.
+$v3Rahmen = str_repeat(chr(1), 4) . str_repeat(chr(2), 4) . str_repeat(chr(31), 4) . str_repeat(chr(32 | 31), 4);
+$roh2g = ['json' => ['fsm' => 1, 'saveMapId' => 10], 'breite' => 4, 'hoehe' => 4, 'raster' => 50, 'links' => 0, 'oben' => 0, 'station' => [0, 0], 'pixel' => $v3Rahmen];
+check('fsm + saveMapId mit v3-Punkten → „v3" (wie Tasshack, Raumliste passt)', RoboHubKartenbild::sauger($roh2g, [1 => 'Bad', 2 => 'Flur'])['kodierung'] === 'v3');
+$roh2gR = ['json' => ['fsm' => 1, 'saveMapId' => 10], 'breite' => 2, 'hoehe' => 1, 'raster' => 50, 'links' => 0, 'oben' => 0, 'station' => [0, 0], 'pixel' => chr(1 << 2) . chr(2 << 2)];
+check('fsm + saveMapId mit Rahmen-Punkten → bleibt „rahmen" (Barny-Fall)', RoboHubKartenbild::sauger($roh2gR, [1 => 'Bad', 2 => 'Flur'])['kodierung'] === 'rahmen');
+check('fsm + saveMapId ohne bekannte Räume → „v3"', RoboHubKartenbild::sauger($roh2g, [])['kodierung'] === 'v3');
 // Raumumrisse (Dreame walls_info, mik PN 144995/42): Raum 3 = Spalten 0–5, dazu ein Ausläufer (Spalten 6–9, Datenzeilen 0–1)
 // durch die Terrassentür; Wand direkt am Raum (Spalte 6, Zeile 4) und eine ferne Wand (Spalte 9, Zeile 5).
 $umrissPixel = '';

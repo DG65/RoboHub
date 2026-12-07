@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.2 (07.12.2026)
+
+- **Dreame: Kodierung der Live-Rahmen zweiter Generation** (Forum mik 144995/49, Aqua 20 `dreame.vacuum.r501ua`) — der Live-Rahmen
+  trägt `fsm` = 1 UND `saveMapId` (Debug: „Kartennummer 11, Rahmen 0, saveMapId 10, curid 10"), die Bildpunkte sind aber v3-kodiert.
+  RoboHub nahm bei `fsm` stur „rahmen" → Räume verwechselt, Raumumrisse „8 Umrisse, 0 genutzt", Bild wirkte wie eine alte Karte.
+  Tasshack (map.py `decode_map_partial`/`decode_map_data_from_partial`) wertet Karten mit saveMapId/cover/diff/curtain als Version 3
+  und prüft v3 vor dem Rahmenfall. `waehleKodierung()`: bei `fsm` + zweiter Generation „v3" und „rahmen" gegen die bekannten Räume
+  werten (Barny r9547a bleibt „rahmen"), ohne bekannte Räume „v3"; `fsm` ohne diese Felder unverändert „rahmen".
+
 ## 0.67.1 (07.12.2026)
 
 - **Dreame: Kartenkennung im Debug** (Forum mik 144995/44–45, Aqua 20: nach „Räume neu laden“ richtige Karte, beim Reinigen
