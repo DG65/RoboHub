@@ -753,6 +753,11 @@ echte Wartezeiten im Prüfstand vermeiden (IPS_Sleep ist dort leer, Schleifen zu
 nur, wenn sie ausschließlich aus ihrer Hauptdatei heraus benutzt werden). Neuer Hersteller = Eintrag in `RoboHubKonto::TREIBER` und Klasse `extends RoboHubTreiberBasis` (0.67.4: Debug, HTTP, Leerfassungen —
 nur überschreiben, was der Hersteller kann; Zeitgrenzen per `HTTP_ZEIT`/`HTTP_VERBINDEN`);
 keine Treiber per `require_once` ins Konto ziehen (Prüfstand wacht darüber).
+
+**Teile (0.67.5):** Roboter-Instanz = `RoboHubGeraet/module.php` + Traits `libs/RoboHubGeraet{Bilder,Kachel,Panels,Meldungen}.php`;
+öffentliche Methoden (ROBO_-Befehle, GetVisualizationTile, ProcessHookData, Destroy …) NUR in module.php (Prüfstand). Dreame =
+`RoboHubDreame.php` + `RoboHubDreame{Einstellungen,Karte,Kamera}.php`. Konstanten bleiben in der Klasse (keine Trait-Konstanten,
+erst PHP 8.2). Neue Methode → in den Teil, zu dem sie gehört.
 Mutationsprobe 11.10.2026: 10/10 gezielt eingebaute Fehler gefangen. Live-Test bleibt
 Pflicht: Dietmars Aqua10 Ultra Roller Complete (Dreamehome) und MOVA-Mäher (MOVAhome).
 

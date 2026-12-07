@@ -2622,6 +2622,21 @@ $leer->debug = function (string $t, string $x) use (&$dbgZeilen) { $dbgZeilen[] 
 (new ReflectionMethod($leer, 'dbg'))->invoke($leer, 'Test', 'ok');
 check('Debug-Kanal der Grundklasse', $dbgZeilen === ['Test:ok']);
 
+// ===========================================================================
+abschnitt('Aufteilung in Teile (0.67.5)');
+// Öffentliche Methoden (ROBO_-Befehle, Symcon-Pflichtmethoden) stehen nur in module.php — Traits enthalten keine.
+$oeffentlich = [];
+foreach (['RoboHubGeraetBilder', 'RoboHubGeraetKachel', 'RoboHubGeraetPanels', 'RoboHubGeraetMeldungen'] as $teil) {
+    foreach ((new ReflectionClass($teil))->getMethods(ReflectionMethod::IS_PUBLIC) as $m) {
+        $oeffentlich[] = $teil . '::' . $m->getName();
+    }
+}
+check('Roboter-Teile ohne öffentliche Methoden (ROBO_-Befehle bleiben in module.php)', $oeffentlich === [], implode(', ', $oeffentlich));
+$teileGeraet = array_values(array_filter(class_uses('RoboHubGeraet'), function ($t) { return strpos($t, 'RoboHubGeraet') === 0; }));
+$teileDreame = array_values(class_uses('RoboHubDreame'));
+check('Roboter und Dreame-Treiber binden alle ihre Teile ein', $teileGeraet === ['RoboHubGeraetBilder', 'RoboHubGeraetKachel', 'RoboHubGeraetPanels', 'RoboHubGeraetMeldungen']
+    && $teileDreame === ['RoboHubDreameEinstellungen', 'RoboHubDreameKarte', 'RoboHubDreameKamera'], json_encode([$teileGeraet, $teileDreame]));
+
 require __DIR__ . '/test-roborock.inc.php';
 require __DIR__ . '/test-xiaomi.inc.php';
 require __DIR__ . '/test-worx.inc.php';

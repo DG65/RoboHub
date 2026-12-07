@@ -2,6 +2,17 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.5 (07.12.2026)
+
+- **Aufteilung in Teile (Traits)**, reines Verschieben — jede Zeile genau einmal erhalten (Zeilenabgleich), Konstanten bleiben in
+  den Klassen (Traits kennen eigene Konstanten erst ab PHP 8.2):
+  - `RoboHubDreame.php` 3007 → 1312 Zeilen + `RoboHubDreameEinstellungen` (Zeitpläne, Nicht stören, Lautstärke),
+    `RoboHubDreameKarte` (Räume, Karte, Live-Karte, Mähzonen), `RoboHubDreameKamera` (Kamera-Prüfung, Hindernisfotos).
+  - `RoboHubGeraet/module.php` 2986 → 1913 Zeilen + `RoboHubGeraetBilder` (Medienobjekte, Position, Hindernisfotos),
+    `RoboHubGeraetKachel` (Kachel-Daten, WebHook-Seite), `RoboHubGeraetPanels` (Fachpanels), `RoboHubGeraetMeldungen`.
+    Alle 36 öffentlichen Methoden (ROBO_-Befehle, Symcon-Pflichtmethoden, öffentliche statische Hilfen) bleiben in module.php.
+- Prüfstand: Roboter-Teile ohne öffentliche Methoden, alle Teile eingebunden, Ladeliste des Dreame-Kontos. Gegenproben gefangen.
+
 ## 0.67.4 (07.12.2026)
 
 - **Treiber-Grundklasse** `libs/RoboHubTreiberBasis.php` (abstrakt, implementiert `RoboHubTreiber`): `$debug`, `dbg()`, `http()` (curl,
