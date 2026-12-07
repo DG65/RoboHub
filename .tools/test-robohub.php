@@ -2563,6 +2563,35 @@ $ohneKonto->Create();
 $ohneKonto->ApplyChanges();
 check('ohne Konto-Instanz verständliche Meldung', strpos($ohneKonto->Aktualisieren(), 'Keine aktive RoboHub-Konto-Instanz') !== false);
 
+// ===========================================================================
+abschnitt('Treiber nur bei Bedarf laden (0.67.3)');
+// Echte Treiberwahl ohne Prüfstand-Fabrik: jeder Hersteller aus dem Auswahlfeld bekommt seinen Treiber, die Marke reist mit.
+$fabrikWahl = $GLOBALS['robohubTreiberFabrik'];
+unset($GLOBALS['robohubTreiberFabrik']);
+$herstellerListe = array_keys((new ReflectionClassConstant('RoboHubKonto', 'HERSTELLER'))->getValue());
+$wahlFehler = [];
+foreach ($herstellerListe as $h) {
+    $wk = new RoboHubKonto(2290);
+    $wk->props['Hersteller'] = $h;
+    $wt = (new ReflectionMethod('RoboHubKonto', 'treiberNeu'))->invoke($wk);
+    $erwartet = (new ReflectionClassConstant('RoboHubKonto', 'TREIBER'))->getValue()[$h] ?? 'RoboHubDreame';
+    $marke = $wt instanceof RoboHubDreame ? (new ReflectionProperty($wt, 'marke'))->getValue($wt) : $h;
+    if (get_class($wt) !== $erwartet || $marke !== $h) {
+        $wahlFehler[] = $h . ' → ' . get_class($wt) . '/' . $marke;
+    }
+}
+$GLOBALS['robohubTreiberFabrik'] = $fabrikWahl;
+check('jeder Hersteller bekommt seinen Treiber (Dreame/MOVA mit Marke, alle Worx-Marken)', $wahlFehler === [] && count($herstellerListe) >= 23
+    && array_diff(array_keys(RoboHubWorx::MARKEN), array_keys(array_filter((new ReflectionClassConstant('RoboHubKonto', 'TREIBER'))->getValue(), function ($k) { return $k === 'RoboHubWorx'; }))) === [], implode(', ', $wahlFehler));
+// Eigener PHP-Lauf: das Konto lädt beim Einbinden keinen Treiber, ein Dreame-Treiber zieht nur seine eigenen Dateien nach.
+$ladeCode = 'class IPSModule {} require ' . var_export(dirname(__DIR__) . '/RoboHubKonto/module.php', true) . ';'
+    . ' $a = array_map("basename", get_included_files()); new RoboHubDreame("mova"); $b = array_map("basename", get_included_files());'
+    . ' echo json_encode([$a, array_values(array_diff($b, $a))]);';
+$geladen = json_decode((string)shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($ladeCode) . ' 2>&1'), true);
+check('Konto lädt beim Einbinden keinen Treiber, ein Dreame-Konto nur Dreame + Kartenbild', is_array($geladen)
+    && array_values(array_filter($geladen[0], function ($f) { return strpos($f, 'RoboHub') === 0; })) === ['RoboHubModell.php', 'RoboHubText.php', 'RoboHubFormular.php']
+    && $geladen[1] === ['RoboHubDreame.php', 'RoboHubKartenbild.php'], json_encode($geladen));
+
 require __DIR__ . '/test-roborock.inc.php';
 require __DIR__ . '/test-xiaomi.inc.php';
 require __DIR__ . '/test-worx.inc.php';

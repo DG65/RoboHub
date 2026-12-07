@@ -4,28 +4,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/RoboHubModell.php';
 require_once __DIR__ . '/../libs/RoboHubFormular.php';
-require_once __DIR__ . '/../libs/RoboHubDreame.php';
-require_once __DIR__ . '/../libs/RoboHubMqttSitzung.php';
-require_once __DIR__ . '/../libs/RoboHubTls.php';
-require_once __DIR__ . '/../libs/RoboHubRoborock.php';
-require_once __DIR__ . '/../libs/RoboHubXiaomi.php';
-require_once __DIR__ . '/../libs/RoboHubWorx.php';
-require_once __DIR__ . '/../libs/RoboHubEcovacs.php';
-require_once __DIR__ . '/../libs/RoboHubIrobot.php';
-require_once __DIR__ . '/../libs/RoboHubHusqvarna.php';
-require_once __DIR__ . '/../libs/RoboHubGardena.php';
-require_once __DIR__ . '/../libs/RoboHubNavimow.php';
-require_once __DIR__ . '/../libs/RoboHubIndego.php';
-require_once __DIR__ . '/../libs/RoboHubNarwal.php';
-require_once __DIR__ . '/../libs/RoboHubValetudo.php';
-require_once __DIR__ . '/../libs/RoboHubStihl.php';
-require_once __DIR__ . '/../libs/RoboHubAlko.php';
-require_once __DIR__ . '/../libs/RoboHubVorwerk.php';
-require_once __DIR__ . '/../libs/RoboHubMiele.php';
-require_once __DIR__ . '/../libs/RoboHubKaercher.php';
-require_once __DIR__ . '/../libs/RoboHubEufy.php';
-require_once __DIR__ . '/../libs/RoboHubEufyMaeher.php';
-require_once __DIR__ . '/../libs/RoboHubMqtt.php';
 
 // ===========================================================================
 // RoboHub Konto — eine Instanz je Hersteller-Konto (z. B. Dreamehome- oder
@@ -58,6 +36,15 @@ class RoboHubKonto extends IPSModule
     }
 
     // Hersteller: Wert im Select => [Anzeige im Select, Kurzname, Anmeldung per Code, Regionswahl].
+    /** Hersteller → Treiberklasse; alles andere (dreame, mova) → RoboHubDreame. */
+    private const TREIBER = [
+        'roborock' => 'RoboHubRoborock', 'xiaomi' => 'RoboHubXiaomi',
+        'worx' => 'RoboHubWorx', 'kress' => 'RoboHubWorx', 'landxcape' => 'RoboHubWorx', 'ferrex' => 'RoboHubWorx',
+        'ecovacs' => 'RoboHubEcovacs', 'irobot' => 'RoboHubIrobot', 'husqvarna' => 'RoboHubHusqvarna', 'gardena' => 'RoboHubGardena',
+        'navimow' => 'RoboHubNavimow', 'indego' => 'RoboHubIndego', 'narwal' => 'RoboHubNarwal', 'valetudo' => 'RoboHubValetudo',
+        'stihl' => 'RoboHubStihl', 'alko' => 'RoboHubAlko', 'vorwerk' => 'RoboHubVorwerk', 'miele' => 'RoboHubMiele',
+        'kaercher' => 'RoboHubKaercher', 'eufy' => 'RoboHubEufy', 'eufymaeher' => 'RoboHubEufyMaeher',
+    ];
     private const HERSTELLER = [
         'dreame'    => ['Dreame (app "Dreamehome")', 'Dreame', false, true],
         'mova'      => ['MOVA (app "MOVAhome")', 'MOVA', false, true],
@@ -1376,45 +1363,10 @@ class RoboHubKonto extends IPSModule
             return ($GLOBALS['robohubTreiberFabrik'])($this->ReadPropertyString('Hersteller'));
         }
         $hersteller = (string)$this->ReadPropertyString('Hersteller');
-        if ($hersteller === 'roborock') {
-            $treiber = new RoboHubRoborock();
-        } elseif ($hersteller === 'xiaomi') {
-            $treiber = new RoboHubXiaomi();
-        } elseif (isset(RoboHubWorx::MARKEN[$hersteller])) {
-            $treiber = new RoboHubWorx($hersteller);
-        } elseif ($hersteller === 'ecovacs') {
-            $treiber = new RoboHubEcovacs();
-        } elseif ($hersteller === 'irobot') {
-            $treiber = new RoboHubIrobot();
-        } elseif ($hersteller === 'husqvarna') {
-            $treiber = new RoboHubHusqvarna();
-        } elseif ($hersteller === 'gardena') {
-            $treiber = new RoboHubGardena();
-        } elseif ($hersteller === 'navimow') {
-            $treiber = new RoboHubNavimow();
-        } elseif ($hersteller === 'indego') {
-            $treiber = new RoboHubIndego();
-        } elseif ($hersteller === 'narwal') {
-            $treiber = new RoboHubNarwal();
-        } elseif ($hersteller === 'valetudo') {
-            $treiber = new RoboHubValetudo();
-        } elseif ($hersteller === 'stihl') {
-            $treiber = new RoboHubStihl();
-        } elseif ($hersteller === 'alko') {
-            $treiber = new RoboHubAlko();
-        } elseif ($hersteller === 'vorwerk') {
-            $treiber = new RoboHubVorwerk();
-        } elseif ($hersteller === 'miele') {
-            $treiber = new RoboHubMiele();
-        } elseif ($hersteller === 'kaercher') {
-            $treiber = new RoboHubKaercher();
-        } elseif ($hersteller === 'eufy') {
-            $treiber = new RoboHubEufy();
-        } elseif ($hersteller === 'eufymaeher') {
-            $treiber = new RoboHubEufyMaeher();
-        } else {
-            $treiber = new RoboHubDreame($hersteller);
-        }
+        // Nur die Klasse des eigenen Herstellers wird geladen (Autoloader in RoboHubModell.php). Dreame/MOVA und die
+        // Worx-Marken bekommen den Hersteller mit, weil ein Treiber mehrere Marken bedient.
+        $klasse = self::TREIBER[$hersteller] ?? 'RoboHubDreame';
+        $treiber = in_array($klasse, ['RoboHubDreame', 'RoboHubWorx'], true) ? new $klasse($hersteller) : new $klasse();
         $treiber->debug = function (string $thema, string $text): void {
             $this->SendDebug($thema, $text, 0);
         };

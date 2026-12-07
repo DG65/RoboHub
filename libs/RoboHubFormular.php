@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.67.3' => [
+            '• Faster: the account now loads only the driver of its own vendor instead of all 20 – less work on every update, real-time message and robot request (noticeable on small systems such as Raspberry Pi or SymBox).',
+        ],
         '0.67.2' => [
             '• Dreame: the live map of newer models (e.g. Aqua 20) is now read with the right pixel format – before, rooms were mixed up and the map was not cut at the room outlines during cleaning, so it looked like an older map.',
         ],

@@ -4,6 +4,21 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/RoboHubText.php';
 
+// Treiber und Hilfsklassen erst laden, wenn sie gebraucht werden: Ein Konto braucht nur den Treiber seines
+// Herstellers, nicht alle 20 (~800 KB Code bei jedem Takt, jeder Echtzeitmeldung und jeder Roboter-Anfrage).
+// Klasse RoboHubXyz → libs/RoboHubXyz.php; Nebenklassen (z. B. RoboHubNarwalVerbindung) kommen mit ihrer Hauptdatei.
+if (!defined('ROBOHUB_LADER')) {
+    define('ROBOHUB_LADER', true);
+    spl_autoload_register(static function (string $klasse): void {
+        if (strncmp($klasse, 'RoboHub', 7) === 0 && preg_match('/^RoboHub[A-Za-z0-9]+$/', $klasse) === 1) {
+            $datei = __DIR__ . '/' . $klasse . '.php';
+            if (is_file($datei)) {
+                require_once $datei;
+            }
+        }
+    });
+}
+
 // ===========================================================================
 // Herstellerneutrales Datenmodell von RoboHub.
 //

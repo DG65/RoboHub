@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.3 (07.12.2026)
+
+- **Treiber nur bei Bedarf laden** — `RoboHubModell.php` registriert einen Autoloader (Klasse `RoboHubXyz` → `libs/RoboHubXyz.php`),
+  das Konto bindet keinen Treiber mehr fest ein. Treiberwahl über die Tabelle `TREIBER` statt einer elseif-Kette (die prüfte vorher
+  `RoboHubWorx::MARKEN` und lud so den Worx-Treiber bei jedem Dreame-Konto mit). Gemessen: Konto + Dreame-Treiber 11 → 3,6 ms je
+  Aufruf (Mac, ohne Opcache). Prüfstand: Treiberwahl für alle Hersteller ohne Fabrik, eigener PHP-Lauf prüft die geladenen Dateien.
+- **Prüfstand 109 s → 11 s** — Warteschleife der Roborock-Dauerverbindung zusätzlich nach Runden begrenzt (in Symcon unverändert),
+  Roomba-Nachbau schickt während der Fahrt laufend Positionen statt die Verbindung 5 s stumm zu halten. Gleiche Prüfungen.
+
 ## 0.67.2 (07.12.2026)
 
 - **Dreame: Kodierung der Live-Rahmen zweiter Generation** (Forum mik 144995/49, Aqua 20 `dreame.vacuum.r501ua`) — der Live-Rahmen
