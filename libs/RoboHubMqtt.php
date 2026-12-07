@@ -38,6 +38,13 @@ final class RoboHubMqtt
         return self::paket(self::CONNECT << 4, $variabel . $nutzlast);
     }
 
+    /** CONNECT nur mit Client-ID; die Authentisierung übernimmt das mTLS-Profil. */
+    public static function connectOhneZugang(string $clientId, int $keepalive): string
+    {
+        $variabel = self::text('MQTT') . "\x04\x02" . pack('n', $keepalive);
+        return self::paket(self::CONNECT << 4, $variabel . self::text($clientId));
+    }
+
     /** SUBSCRIBE (3.8): fester Kopf 0x82, Paket-ID, je Topic Länge+Text+QoS. */
     public static function subscribe(int $paketId, array $topics, int $qos): string
     {
@@ -144,6 +151,22 @@ final class RoboHubMqtt
             4 => RoboHubText::t('User/access token invalid'),
             5 => RoboHubText::t('not authorised'),
         ][$code] ?? RoboHubText::t('Code %s', $code);
+    }
+
+    /** SUBACK: Paket-ID und Rückgabecode je angefordertem Topic. */
+    public static function subackLesen(string $body): array
+    {
+        if (strlen($body) < 3) {
+            throw new RoboHubFehler('MQTT: SUBACK ist unvollständig.');
+        }
+        $codes = array_values(unpack('C*', substr($body, 2)));
+        foreach ($codes as $code) {
+            if (!in_array($code, [0, 1, 2, 0x80], true)) {
+                throw new RoboHubFehler('MQTT: SUBACK enthält einen ungültigen Rückgabecode.');
+            }
+        }
+        return ['id' => unpack('n', substr($body, 0, 2))[1], 'codes' => $codes,
+            'erfolg' => !in_array(0x80, $codes, true)];
     }
 
     private static function text(string $s): string

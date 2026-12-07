@@ -11,7 +11,7 @@
 
 Saug-, Wisch- und Mähroboter in IP-Symcon — herstellerneutral aufgebaut, heute mit
 **Dreame** und **MOVA** (Apps „Dreamehome" und „MOVAhome"), **Roborock** (App „Roborock", ältere Modelle auch aus der App „Mi Home"),
-**Ecovacs** Deebot und GOAT (App „Ecovacs Home"), **Vorwerk Kobold** VR200/VR300 (App „MyKobold"), **Miele Scout** (offizielle API), **Kärcher** RCV/RCF/RVC (App „Kärcher Home Robots"), **Eufy** RoboVac/Omni (App „Eufy Clean"/„Eufy"), **iRobot** Roomba/Braava, **Narwal** Flow/Freo und Saugroboter mit **Valetudo** (alle lokal, ohne Cloud), **Husqvarna Automower** und **GARDENA smart system** (jeweils offizielle API) sowie
+**Eureka** E20 Evo Plus, **Ecovacs** Deebot und GOAT (App „Ecovacs Home"), **Vorwerk Kobold** VR200/VR300 (App „MyKobold"), **Miele Scout** (offizielle API), **Kärcher** RCV/RCF/RVC (App „Kärcher Home Robots"), **Eufy** RoboVac/Omni (App „Eufy Clean"/„Eufy"), **iRobot** Roomba/Braava, **Narwal** Flow/Freo und Saugroboter mit **Valetudo** (alle lokal, ohne Cloud), **Husqvarna Automower** und **GARDENA smart system** (jeweils offizielle API) sowie
 den Mährobotern von **Worx** (Landroid), **Kress**, **LandXcape**, **Ferrex**, **Segway Navimow**, **Bosch Indego**, **STIHL iMOW** und **AL-KO Robolinho** — jeweils über die
 Hersteller-Cloud.
 
@@ -100,6 +100,17 @@ Skripten oder Visualisierung etwas ändert.
    ioBroker.
 4. **Einen** RoboHub Konfigurator anlegen — er zeigt die Roboter aller Konten. Roboter
    auswählen, „Erstellen". Achtung: Der Papierkorb hinter einer Zeile löscht die Instanz.
+
+### Eureka E20 Evo Plus
+
+In **RoboHub Konto** „Eureka E20 Evo Plus“ und „Europa“ wählen, mit dem
+Eureka-Robot-Konto anmelden und das Gerät über den Konfigurator anlegen.
+Die Cloud-Integration unterstützt Status, Start, Pause, Fortsetzen, Rückkehr
+zur Station, Reinigungsparameter und Störungsmeldungen. MQTT-Echtzeitdaten
+sind optional. Für Einzel- und Mehrraumreinigung mit 1–3 Durchgängen die
+Gesamtkarte aktivieren und die Namen anhand der nummerierten Vorschau
+bestätigen. Dafür genügt das reguläre Konto. WebFront und Kachel verwenden
+dieselbe Raumzuordnung. [Einrichtung, Skripte und Diagnose](docs/eureka-betrieb.md)
 
 ## Variablen
 

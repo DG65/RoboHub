@@ -6,6 +6,10 @@ require_once __DIR__ . '/../libs/RoboHubModell.php';
 require_once __DIR__ . '/../libs/RoboHubFormular.php';
 require_once __DIR__ . '/../libs/RoboHubKartenbild.php';
 require_once __DIR__ . '/../libs/RoboHubKartenMedium.php';
+require_once __DIR__ . '/../libs/RoboHubEurekaRaeume.php';
+require_once __DIR__ . '/../libs/RoboHubEurekaGesamtkarte.php';
+require_once __DIR__ . '/../libs/RoboHubEurekaPartition.php';
+require_once __DIR__ . '/../libs/RoboHubEurekaZustand.php';
 
 // ===========================================================================
 // RoboHub Roboter — eine Instanz je Saug-/Wisch- oder Mähroboter.
@@ -42,6 +46,14 @@ class RoboHubGeraet extends IPSModule
 
     // Raumliste ändert sich selten (Karte), deshalb nur alle 6 h neu laden.
     private const RAEUME_ALTER_S = 6 * 3600;
+    // Zusammenhängender WebFront-Bereich hinter den gemeinsamen Statusvariablen (bis Position 99).
+    private const EUREKA_POS_RAUM = 100;
+    private const EUREKA_POS_RAUMSTATUS = 101;
+    private const EUREKA_POS_DURCHGAENGE = 102;
+    private const EUREKA_POS_RAEUME_LADEN = 103;
+    private const EUREKA_POS_RAUMSCHALTER = 104;
+
+    private const EUREKA_RAUM_SEMAPHOR = 'RoboHubEureka_Raeume_';
 
     public function Create()
     {
@@ -55,9 +67,14 @@ class RoboHubGeraet extends IPSModule
         // Eigenständige Seite (IPSView/Browser): Bedienen nur, wenn ausdrücklich
         // erlaubt — die Seite ist ohne Symcon-Anmeldung erreichbar.
         $this->RegisterPropertyBoolean('WebBedienung', false);
+        $this->RegisterPropertyBoolean('EurekaGesamtkarte', false);
         $this->RegisterAttributeString('WebSchluessel', '');
 
         $this->RegisterAttributeString('Raeume', '{}');
+        // Eureka: dauerhafte Partitionsidentität; Rasteränderungen sind separat gehasht.
+        $this->RegisterAttributeString('EurekaPartition', '');
+        $this->RegisterAttributeString('EurekaKartenAnsicht', '{}');
+        $this->RegisterAttributeString('EurekaRaumVariablen', '[]');
         $this->RegisterAttributeString('Programme', '{}');   // App-Routinen (ID => Name), bisher nur Roborock
         // Kartenbild für Kachel/Seite: {"bild": data-URI, "marken": [...], "station": {...}|null, "format": b/h}.
         $this->RegisterAttributeString('Karte', '{}');
@@ -80,6 +97,8 @@ class RoboHubGeraet extends IPSModule
         $this->RegisterPropertyString('Meldeziele', '[]');
         $this->RegisterPropertyString('MeldeTon', 'alarm');
         $this->RegisterAttributeString('GemeldeterFehler', '');
+        $this->RegisterAttributeString('LetzteStoerung', '');
+        $this->RegisterAttributeInteger('LetzteStoerungZeitpunkt', 0);
         $this->RegisterAttributeString('Meldestatus', '');
         $this->RegisterPropertyInteger('Symbole', 0);      // 0 Symcon-Symbole (icons.js), 1 Emojis (Forum Thilo 26.10.2026)
         $this->RegisterPropertyBoolean('EinstellungenZeigen', true);
@@ -137,6 +156,7 @@ class RoboHubGeraet extends IPSModule
         $this->registerFormAttributes();
 
         $this->RegisterTimer('Abruf', 0, 'ROBO_Aktualisieren($_IPS[\'TARGET\']);');
+        $this->RegisterTimer('EurekaErreichbarkeit', 0, 'IPS_RequestAction($_IPS[\'TARGET\'], \'EurekaErreichbarkeit\', 0);');
         $this->RegisterTimer('LiveKarte', 0, 'ROBO_LiveKarteLaden($_IPS[\'TARGET\']);');
         $this->RegisterTimer('Zuordnen', 0, 'IPS_RequestAction($_IPS[\'TARGET\'], \'Zuordnen\', 0);');
         // Kachel nach schnellen Echtzeit-Folgen nachziehen (höchstens alle 2 s neu bauen, Forum 144636/75).
@@ -152,11 +172,34 @@ class RoboHubGeraet extends IPSModule
 
         $klasse = $this->klasse();
         $this->MaintainVariable('Erreichbar', RoboHubText::t('Reachable'), VARIABLETYPE_BOOLEAN, ['PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION], 1, true);
+        if ($this->istEurekaE20()) {
+            $this->eurekaErreichbarkeitAktualisieren();
+            $this->eurekaRaumstatusAktualisieren();
+            $sem = self::EUREKA_RAUM_SEMAPHOR . $this->InstanceID;
+            if (IPS_SemaphoreEnter($sem, 1)) {
+                try {
+                    $this->SetBuffer('EurekaNativeRaumbindung', '');
+                    $this->eurekaNativeRaeumeAktualisieren();
+                } finally {
+                    IPS_SemaphoreLeave($sem);
+                }
+            }
+            if ($this->eurekaRaumquelleVerfuegbar()) {
+                $this->WriteAttributeInteger('RaeumeStand', 0);
+            }
+        } else {
+            $this->SetTimerInterval('EurekaErreichbarkeit', 0);
+            $this->SetBuffer('EurekaErreichbarkeit', '');
+        }
         // Nur Anzeige → Wertanzeige mit Optionen. Die Aufzählung verlangt eine Variablenaktion; ohne sie
         // lässt sich die Variable in der Konsole nicht mehr bearbeiten, z. B. Archiv einschalten (Forum Thilo 25.10.2026).
         $this->MaintainVariable('Zustand', RoboHubText::t('State'), VARIABLETYPE_INTEGER, $this->presAnzeige($this->zustandsOptionen($klasse)), 10, true);
         $this->MaintainVariable('Befehl', RoboHubText::t('Command'), VARIABLETYPE_INTEGER, $this->presEnum($this->befehlsOptionen($klasse)), 5, true);
         $this->EnableAction('Befehl');
+        if ($this->istEurekaE20() && $this->ReadAttributeInteger('LetzteStoerungZeitpunkt') > 0) {
+            $this->stoerungAnzeigen($this->ReadAttributeString('LetzteStoerung'),
+                $this->ReadAttributeInteger('LetzteStoerungZeitpunkt'));
+        }
         $this->SetVisualizationType(1);
         if ($this->ReadAttributeString('WebSchluessel') === '') {
             $this->WriteAttributeString('WebSchluessel', bin2hex(random_bytes(12)));
@@ -217,6 +260,29 @@ class RoboHubGeraet extends IPSModule
 
     public function RequestAction($Ident, $Value)
     {
+        if ($Ident === 'EurekaKartenFormularLaden' && $this->istEurekaE20() && $this->ReadPropertyBoolean('EurekaGesamtkarte')) {
+            echo $this->RaeumeLaden();
+            $this->ReloadForm();
+            return;
+        }
+        if ($this->istEurekaE20() && $Ident === 'EurekaRaeumeAktualisieren') {
+            if ($Value === 1) {
+                echo $this->RaeumeLaden();
+            }
+            return;
+        }
+        if ($this->istEurekaE20() && ($Ident === 'EurekaAuswahlReinigen' ||
+            preg_match('/\AEurekaRaumID[1-9][0-9]*\z/', (string)$Ident))) {
+            $this->eurekaNativeRaumaktion((string)$Ident, $Value);
+            return;
+        }
+        if ($this->istEurekaE20() && $this->hatVariable((string)$Ident) &&
+            in_array($Ident, ['EurekaRaumDurchgaenge',
+                'EurekaReinigungsart', 'EurekaStartSaugstufe', 'EurekaStartWasserstufe',
+                'EurekaTeppichmodus', 'EurekaTeppichAnwenden'], true)) {
+            echo RoboHubText::t('This Eureka control has been replaced. Use the shared RoboHub controls.');
+            return;
+        }
         switch ($Ident) {
             case 'Befehl':
                 $this->fuehreAus($this->befehlsName((int)$Value), []);
@@ -244,8 +310,14 @@ class RoboHubGeraet extends IPSModule
                 $this->SetBuffer('KachelStand', (string)microtime(true));
                 $this->kachelAktualisieren();
                 return;
+            case 'EurekaErreichbarkeit':
+                if ($this->istEurekaE20()) {
+                    $this->eurekaErreichbarkeitAktualisieren();
+                    $this->kachelAktualisieren();
+                }
+                return;
             case 'Raum':
-                $this->fuehreAus('raum', ['raeume' => [(int)$Value]]);
+                $this->fuehreAus('raum', ['raeume' => [(int)$Value]], 'Raumvariable');
                 return;
             case 'Programm':
                 // Taster wie „Raum reinigen": Wert bleibt nicht stehen.
@@ -264,11 +336,27 @@ class RoboHubGeraet extends IPSModule
                 [$tid, $an] = array_pad(explode(':', (string)$Value, 2), 2, '0');
                 $this->kachelAktualisieren($this->ZeitplanSchalten((int)$tid, $an === '1'));
                 return;
+            case 'RaeumeLaden':
+                if ($this->istEurekaE20()) {
+                    $this->RaeumeLaden();
+                }
+                return;
             case 'Raeume':
                 // Aus der Kachel: „3,5" oder mit Startwerten „3,5|0|1|2" (Modus|Saugstufe|Durchgänge, −1 = wie eingestellt).
-                $this->fuehreAus('raum', self::raumStart((string)$Value));
+                $start = self::raumStart((string)$Value);
+                if ($this->istEurekaE20()) { $start['raumauswahl'] ??= ''; }
+                $this->fuehreAus('raum', $start, 'Kachel');
                 return;
             default:
+                if ($this->istEurekaE20() && in_array($Ident, self::EUREKA_EINSTELLUNGEN, true) &&
+                    $this->hatVariable($Ident)) {
+                    $text = $this->eurekaEinstellungSetzen($Ident, $Value);
+                    $this->kachelAktualisieren($text);
+                    if (strpos($text, '⛔') === 0) {
+                        echo $text;
+                    }
+                    return;
+                }
                 if (in_array($Ident, $this->schreibbar(), true)) {
                     $wert = $this->einstellungPruefen($Ident, $Value);
                     if ($wert !== null && $this->fuehreAus('einstellung', ['feld' => $Ident, 'wert' => $wert])) {
@@ -357,7 +445,12 @@ class RoboHubGeraet extends IPSModule
         }
         $antwort = $this->frageKonto(['Aktion' => 'zustand', 'Geraet' => $this->ReadPropertyString('GeraetID')]);
         if (!$antwort['ok']) {
-            $this->SetValue('Erreichbar', false);
+            if ($this->istEurekaE20()) {
+                $this->eurekaErreichbarkeitAktualisieren(!empty($antwort['offline'])
+                    ? ['online' => false, 'erreichbarkeit' => ['nachweiszeit' => time()]] : []);
+            } else {
+                $this->SetValue('Erreichbar', false);
+            }
             $this->WriteAttributeString('LetzterFehler', (string)$antwort['fehler']);
             if (!empty($antwort['offline'])) {
                 // Roboter schläft oder ist aus: Instanz bleibt in Ordnung, Warnung erst nach 24 h am Stück.
@@ -541,6 +634,7 @@ class RoboHubGeraet extends IPSModule
 
     private static function raumStart(string $wert): array
     {
+        [$wert, $bindung] = array_pad(explode('@', $wert, 2), 2, '');
         $teile = explode('|', $wert);
         $p = ['raeume' => self::raumIds($teile[0])];
         foreach (['modus' => 1, 'saugstufe' => 2, 'durchgaenge' => 3] as $schluessel => $i) {
@@ -548,6 +642,7 @@ class RoboHubGeraet extends IPSModule
                 $p[$schluessel] = (int)$teile[$i];
             }
         }
+        if ($bindung !== '') { $p['raumauswahl'] = $bindung; }
         return $p;
     }
 
@@ -630,7 +725,9 @@ class RoboHubGeraet extends IPSModule
         // Nicht erreichbar (ausgeschaltet, eingewintert, ohne WLAN) = Zustand unbekannt, sofort veraltet: Der letzte Zustand
         // kann Tage alt sein, die Abfrage und die Konto-Echtzeit laufen aber weiter (live 10.11.2026: LiDAX offline seit 07.11.
         // meldete sonst „außerhalb der Station, gültig"). Im Zweifel nichts unterdrücken.
-        $erreichbar = !$this->hatVariable('Erreichbar') || (bool)$this->GetValue('Erreichbar');
+        $eurekaNachweis = $this->istEurekaE20() ? $this->eurekaErreichbarkeitsnachweis(time()) : null;
+        $erreichbar = $eurekaNachweis !== null ? ($eurekaNachweis['online'] ?? null) === true
+            : (!$this->hatVariable('Erreichbar') || (bool)$this->GetValue('Erreichbar'));
         $aus = $this->ReadPropertyBoolean('Deaktiviert') || !$zid || !$erreichbar;
         $zustand = $aus ? RoboHubModell::ZUSTAND_UNBEKANNT : (int)GetValue($zid);
         $var = $zid ? IPS_GetVariable($zid) : [];
@@ -647,6 +744,9 @@ class RoboHubGeraet extends IPSModule
             $gueltig = time() + 300;   // Verbindung steht = Lebenszeichen; Abbruch erkennt das Konto (seit 0.36.1)
         } else {
             $gueltig = $aktualisiert + 3 * $takt;
+        }
+        if ($gueltig > 0 && $eurekaNachweis !== null) {
+            $gueltig = min($gueltig, $eurekaNachweis['bis']);
         }
         return (string)json_encode([
             'contractVersion' => '1.0',
@@ -665,7 +765,6 @@ class RoboHubGeraet extends IPSModule
         ]);
     }
 
-    /** ROBO_Rohdaten($id): string — letzte Rohantwort des Herstellers (zur Fehlersuche). */
     /**
      * ROBO_KameraPruefen($id): string — Vorstufe Kamerabild (PN mik 144995/34), nur Dreame/MOVA: Kamera-Kanal
      * des Roboters, Anmeldung beim Videodienst (Aliyun LinkVisual). Schaltet die Kamera NICHT ein, zeigt keine
@@ -680,6 +779,7 @@ class RoboHubGeraet extends IPSModule
         return (string)json_encode($antwort['daten'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
     }
 
+    /** ROBO_Rohdaten($id): string — letzte Rohantwort des Herstellers (zur Fehlersuche). */
     public function Rohdaten(): string
     {
         $roh = $this->ReadAttributeString('LetzteRohdaten');
@@ -772,9 +872,61 @@ class RoboHubGeraet extends IPSModule
         return $text;
     }
 
-    private function befehlText(string $befehl, array $parameter): string
+    private function befehlText(string $befehl, array $parameter, string $raumQuelle = 'Skriptfunktion'): string
     {
-        $antwort = $this->frageKonto(['Aktion' => 'befehl', 'Geraet' => $this->ReadPropertyString('GeraetID'), 'Befehl' => $befehl, 'Parameter' => $parameter]);
+        if ($befehl !== 'raum' || !$this->istEurekaE20() || !$this->ReadPropertyBoolean('EurekaGesamtkarte')) {
+            return $this->befehlWeiterleiten($befehl, $parameter, $raumQuelle);
+        }
+        $sem = self::EUREKA_RAUM_SEMAPHOR . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($sem, 1)) {
+            return '⛔ ' . RoboHubText::t('A room action is already in progress.');
+        }
+        try {
+            return $this->befehlWeiterleiten($befehl, $parameter, $raumQuelle);
+        } finally {
+            IPS_SemaphoreLeave($sem);
+        }
+    }
+
+    private function befehlWeiterleiten(string $befehl, array $parameter, string $raumQuelle): string
+    {
+        $zusatz = [];
+        if ($this->istEurekaE20() && in_array($befehl, ['start', 'raum'], true)) {
+            if ($befehl === 'raum') {
+                // Der abschließende Abruf im Treiber prüft diese unveränderte Auswahlbindung.
+                $hinweis = $this->eurekaRaumHinweis();
+                $gesamt = $this->ReadPropertyBoolean('EurekaGesamtkarte');
+                $karte = $gesamt ? $this->eurekaKartenAnsicht() : [];
+                $partition = $gesamt ? ($karte['partition'] ?? []) : $this->eurekaPartitionsdaten();
+                if ($gesamt) {
+                    $hinweis = $hinweis ?: $this->GetBuffer('EurekaRaumLadefehler');
+                    $zusatz['EurekaGesamtInstanz'] = $this->InstanceID;
+                    $raeume = $karte['raeume'] ?? [];
+                    foreach ((array)($parameter['raeume'] ?? []) as $id) {
+                        if ($hinweis === '' && (!is_int($id) || !isset($raeume[$id]))) {
+                            return '⛔ ' . RoboHubText::t('Eureka: Confirm this room in the device form.');
+                        }
+                    }
+                }
+                $bindung = RoboHubEurekaRaeume::auswahlbindung($partition);
+                if ($hinweis !== '') {
+                    return '⛔ ' . $hinweis;
+                }
+                if ($bindung === '' || (array_key_exists('raumauswahl', $parameter) && $parameter['raumauswahl'] !== $bindung)) {
+                    return '⛔ ' . RoboHubText::t('Eureka room identity is missing — reload the rooms.');
+                }
+                unset($parameter['raumauswahl']);
+                $parameter['eurekaPartition'] = $partition;
+                $zusatz['EurekaRaumQuelle'] = $raumQuelle;
+            }
+            $parameter = $this->eurekaStartParameter($parameter);
+        }
+        $antwort = $this->frageKonto(['Aktion' => 'befehl', 'Geraet' => $this->ReadPropertyString('GeraetID'), 'Befehl' => $befehl, 'Parameter' => $parameter] + $zusatz);
+        if ($zusatz !== [] && isset($antwort['eurekaKartenstand'])) {
+            $this->eurekaKartenstandUebernehmen($antwort['eurekaKartenstand']);
+            $this->eurekaRaumstatusAktualisieren();
+            $this->eurekaNativeRaeumeAktualisieren();
+        }
         if (!$antwort['ok']) {
             $this->protokolliere(RoboHubText::t('Command "%s" failed: %s', $befehl, $antwort['fehler']), KL_WARNING);
             return '⛔ ' . $antwort['fehler'];
@@ -818,12 +970,15 @@ class RoboHubGeraet extends IPSModule
     }
 
     /** Für Aktionsvariablen (WebFront): Fehlschlag protokollieren, Erfolg als bool. */
-    private function fuehreAus(string $befehl, array $parameter): bool
+    private function fuehreAus(string $befehl, array $parameter, string $raumQuelle = 'Skriptfunktion'): bool
     {
-        $text = $this->befehlText($befehl, $parameter);
+        $text = $this->befehlText($befehl, $parameter, $raumQuelle);
         $this->kachelAktualisieren($text);
         if (strpos($text, '⛔') === 0) {
-            // Variable springt zurück bzw. bleibt — die Protokollzeile steht schon.
+            // RequestAction gibt die Rückmeldung auch an das klassische WebFront weiter.
+            if ($this->istEurekaE20()) {
+                echo $text;
+            }
             return false;
         }
         return true;
@@ -841,6 +996,32 @@ class RoboHubGeraet extends IPSModule
         }
         $eltern = (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0);
         return $eltern > 0 && (int)(IPS_GetInstance($eltern)['InstanceStatus'] ?? 0) === IS_ACTIVE;
+    }
+
+    private function istEurekaE20(): bool
+    {
+        return $this->ReadPropertyString('Modell') === 'E20 Evo Plus';
+    }
+
+    /** Ergänzt ausschließlich lokal gewählte, explizite Startparameter. */
+    private function eurekaStartParameter(array $parameter): array
+    {
+        if (!array_key_exists('fan', $parameter) && !array_key_exists('saugstufe', $parameter) && $this->hatVariable('Saugstufe')) {
+            $parameter['fan'] = (int)$this->GetValue('Saugstufe');
+        }
+        if (!array_key_exists('water', $parameter) && !array_key_exists('wassermenge', $parameter) && $this->hatVariable('Wassermenge')) {
+            $parameter['water'] = (int)$this->GetValue('Wassermenge');
+        }
+        if (!array_key_exists('mode', $parameter) && !array_key_exists('modus', $parameter) && $this->hatVariable('Reinigungsmodus')) {
+            $parameter['mode'] = (int)$this->GetValue('Reinigungsmodus');
+        }
+        if (($parameter['durchgaenge'] ?? null) === -1) {
+            unset($parameter['durchgaenge']);
+        }
+        if (!array_key_exists('durchgaenge', $parameter) && $this->hatVariable('Durchgaenge')) {
+            $parameter['durchgaenge'] = (int)$this->GetValue('Durchgaenge');
+        }
+        return $parameter;
     }
 
     /** Sendet an die Konto-Instanz; liefert immer ['ok' => bool, ...]. */
@@ -1069,6 +1250,9 @@ class RoboHubGeraet extends IPSModule
     /** Raum-/Zonennamen zur Anzeige (gespeichert sprachneutral, siehe RoboHubText::raum). */
     private function raumNamen(): array
     {
+        if ($this->istEurekaE20() && $this->ReadPropertyBoolean('EurekaGesamtkarte')) {
+            return $this->eurekaKartenAnsicht()['raeume'] ?? [];
+        }
         return array_map([RoboHubText::class, 'raum'], json_decode((string)$this->ReadAttributeString('Raeume'), true) ?: []);
     }
 
@@ -1526,7 +1710,7 @@ class RoboHubGeraet extends IPSModule
 
     /** Übernimmt einen normalisierten Treiber-Zustand in die Variablen. */
     /** Roboter-Einstellungen (Saugstufe, Durchgänge, Nicht stören …) — die Variablen, die man umstellen kann. */
-    private const EINSTELLUNGEN = ['Reinigungsmodus', 'Saugstufe', 'Wassermenge', 'Reinigungsroute', 'Durchgaenge', 'Kantenreinigung', 'BehaelterVoll',
+    private const EINSTELLUNGEN = ['Reinigungsmodus', 'Saugstufe', 'Wassermenge', 'Reinigungsroute', 'Teppichmodus', 'Durchgaenge', 'Kantenreinigung', 'BehaelterVoll',
         'Schnitthoehe', 'Scheinwerfer', 'Maehzeiten', 'Regenverzoegerung', 'Zeitzuschlag',
         'NichtStoeren', 'NichtStoerenVon', 'NichtStoerenBis', 'Lautstaerke'];
 
@@ -1555,14 +1739,38 @@ class RoboHubGeraet extends IPSModule
     {
         $werte    = (array)($daten['werte'] ?? []);
         $optionen = (array)($daten['optionen'] ?? []);
+        $eureka = $this->istEurekaE20();
+        if ($eureka) {
+            // Die gemeinsamen Variablen sind für Eureka Auswahlen. Cloudwerte
+            // können sie initialisieren, MQTT meldet ausschließlich Istwerte.
+            $felder = self::EUREKA_EINSTELLUNGEN;
+            $bisherigeOptionen = json_decode($this->ReadAttributeString('Optionen'), true) ?: [];
+            foreach ($felder as $ident) {
+                $istwert = $werte[$ident] ?? null;
+                unset($werte[$ident]);
+                if (!isset($optionen[$ident])) {
+                    continue;
+                }
+                $gewaehlt = $this->hatVariable($ident) ? $this->GetValue($ident) : null;
+                $werte[$ident] = is_int($gewaehlt) && $gewaehlt >= 0 && isset($optionen[$ident][$gewaehlt])
+                    ? $gewaehlt
+                    : ($istwert ?? ($ident === 'Durchgaenge' ? 1 : -1));
+            }
+            $optionen += array_intersect_key($bisherigeOptionen, array_flip($felder));
+        }
         // Zusammenführen statt ersetzen: Echtzeit-Meldungen des Mähers tragen
         // die Einstellungen (Konfigurationskanal) nicht mit.
         $schreibbar = array_values(array_unique(array_merge($this->schreibbar(), array_map('strval', (array)($daten['schreibbar'] ?? [])))));
         $this->WriteAttributeString('Schreibbar', (string)json_encode($schreibbar));
 
-        $this->SetValue('Erreichbar', (bool)($daten['online'] ?? true));
-        if ((bool)($daten['online'] ?? true)) {
-            $this->wiederErreichbar();   // auch per Echtzeit-Meldung
+        if ($eureka) {
+            $this->eurekaErreichbarkeitAktualisieren($daten);
+        } else {
+            $online = (bool)($daten['online'] ?? true);
+            $this->SetValue('Erreichbar', $online);
+            if ($online) {
+                $this->wiederErreichbar();   // auch per Echtzeit-Meldung
+            }
         }
         if (is_array($daten['befehle'] ?? null)) {
             $this->befehleUebernehmen($daten['befehle']);
@@ -1594,6 +1802,9 @@ class RoboHubGeraet extends IPSModule
             if ($ident === 'Zustand' || !array_key_exists($ident, $werte) || $werte[$ident] === null) {
                 continue;
             }
+            if ($eureka && $ident === 'Durchgaenge') {
+                $pos = self::EUREKA_POS_DURCHGAENGE;
+            }
             $merker = md5((string)json_encode([$werte[$ident], $optionen[$ident] ?? null, in_array($ident, $schreibbar, true)]));
             $jetzt[$ident] = $merker;
             if (isset(self::ALTE_NAMEN[$ident])) {
@@ -1611,7 +1822,7 @@ class RoboHubGeraet extends IPSModule
             }
             if (isset($optionen[$ident]) && is_array($optionen[$ident])) {
                 // Einstellbar mit Auswahlliste → Integer + Aufzählung + Aktion.
-                $this->MaintainVariable($ident, RoboHubText::wert($name), VARIABLETYPE_INTEGER, $this->presEnum($optionen[$ident]), $pos, true);
+                $this->MaintainVariable($ident, $this->einstellungsName($ident), VARIABLETYPE_INTEGER, $this->presEnum($optionen[$ident]), $pos, true);
                 $this->EnableAction($ident);
                 $this->SetValue($ident, (int)$werte[$ident]);
                 continue;
@@ -1648,7 +1859,9 @@ class RoboHubGeraet extends IPSModule
         if (isset($daten['roh'])) {
             $roh = (string)json_encode($daten['roh'], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
             $this->WriteAttributeString('LetzteRohdaten', $roh);
-            $this->SendDebug('Rohdaten', $roh, 0);
+            if (!$this->istEurekaE20()) {
+                $this->SendDebug('Rohdaten', $roh, 0);
+            }
         }
     }
 
@@ -1765,13 +1978,328 @@ class RoboHubGeraet extends IPSModule
         $this->kartenBildPlanen();
     }
 
+    /** Leer, sobald eine gemeinsame, gebundene Raumliste zur Auswahl vorliegt. */
+    private function eurekaRaumHinweis(): string
+    {
+        if (!$this->eurekaRaumquelleVerfuegbar()) {
+            return RoboHubText::t('Room cleaning unavailable: the partition token is missing or malformed in the Symcon service.');
+        }
+        $partition = $this->eurekaPartitionsdaten();
+        $gesamt = $this->ReadPropertyBoolean('EurekaGesamtkarte');
+        if ($gesamt && $this->GetBuffer('EurekaRaumLadefehler') !== '') {
+            return $this->GetBuffer('EurekaRaumLadefehler');
+        }
+        if ($gesamt && $this->eurekaKartenAnsicht() === []) {
+            return RoboHubText::t('Room cleaning unavailable: reload the rooms.');
+        }
+        if ($gesamt !== (($partition['schema'] ?? null) === RoboHubEurekaGesamtkarte::SCHEMA) ||
+            RoboHubEurekaRaeume::auswahlbindung($partition) === '') {
+            return RoboHubText::t('Room cleaning unavailable: reload the rooms.');
+        }
+        if ($this->raumNamen() === []) {
+            return $gesamt ? RoboHubText::t('Eureka: Confirm the room labels in the device form.')
+                : RoboHubText::t('Room cleaning unavailable: reload the rooms.');
+        }
+        return '';
+    }
+
+    private function eurekaRaumquelleVerfuegbar(): bool
+    {
+        return $this->ReadPropertyBoolean('EurekaGesamtkarte') || RoboHubEurekaPartition::istKonfiguriert();
+    }
+
+    private function eurekaKartenAnsicht(): array
+    {
+        $karte = json_decode($this->ReadAttributeString('EurekaKartenAnsicht'), true) ?: [];
+        return ($karte['geraet'] ?? null) === $this->ReadPropertyString('GeraetID') &&
+            ($karte['konto'] ?? null) === (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0) ? $karte : [];
+    }
+
+    private function eurekaPartitionsdaten(): array
+    {
+        if ($this->ReadPropertyBoolean('EurekaGesamtkarte')) {
+            return $this->eurekaKartenAnsicht()['partition'] ?? [];
+        }
+        return json_decode($this->ReadAttributeString('EurekaPartition'), true) ?: [];
+    }
+
+    private function eurekaRaumstatusAktualisieren(): void
+    {
+        $this->MaintainVariable('EurekaRaumstatus', RoboHubText::t('Room cleaning status'), VARIABLETYPE_STRING,
+            ['PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION], self::EUREKA_POS_RAUMSTATUS, true);
+        $this->eurekaRaumpositionSetzen('EurekaRaumstatus', self::EUREKA_POS_RAUMSTATUS);
+        $hinweis = $this->eurekaRaumquelleVerfuegbar() ? $this->GetBuffer('EurekaRaumLadefehler') : '';
+        $hinweis = $hinweis ?: $this->eurekaRaumHinweis();
+        $this->SetValue('EurekaRaumstatus', $hinweis !== '' ? $hinweis : RoboHubText::t('Rooms available for selection.'));
+    }
+
+    private function eurekaNativeRaumbindung(string $partition): string
+    {
+        if ($partition === '' || $this->ReadPropertyBoolean('Deaktiviert') ||
+            ($konto = (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0)) <= 0 ||
+            ($geraet = $this->ReadPropertyString('GeraetID')) === '') {
+            return '';
+        }
+        return hash('sha256', serialize([$konto, $geraet, $partition]));
+    }
+
+    private function eurekaRaumpositionSetzen(string $ident, int $position): void
+    {
+        $objekt = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+        if ($objekt !== false && IPS_GetObject($objekt)['ObjectPosition'] !== $position) {
+            IPS_SetPosition($objekt, $position);
+        }
+    }
+
+    private function eurekaNativeRaeumeAktualisieren(): void
+    {
+        $partition = RoboHubEurekaRaeume::auswahlbindung($this->eurekaPartitionsdaten());
+        $alt = json_decode($this->ReadAttributeString('EurekaRaumVariablen'), true) ?: [];
+        $raeume = $partition === '' ? [] : $this->raumNamen();
+        $ids = $partition === '' ? $alt : array_keys($raeume);
+        sort($ids, SORT_NUMERIC);
+        $ende = self::EUREKA_POS_RAUMSCHALTER + count($ids);
+
+        $this->MaintainVariable('EurekaRaeumeAktualisieren', RoboHubText::t('Reload rooms'), VARIABLETYPE_INTEGER,
+            $this->presEnum([1 => 'Reload rooms']), self::EUREKA_POS_RAEUME_LADEN, true);
+        $this->EnableAction('EurekaRaeumeAktualisieren');
+        $this->MaintainVariable('EurekaAuswahlReinigen', RoboHubText::t('Clean selected rooms'), VARIABLETYPE_INTEGER,
+            $this->presEnum([1 => 'Clean selected rooms']), $ende, true);
+        $this->EnableAction('EurekaAuswahlReinigen');
+        $this->eurekaRaumpositionSetzen('Raum', self::EUREKA_POS_RAUM);
+        $this->eurekaRaumpositionSetzen('Durchgaenge', self::EUREKA_POS_DURCHGAENGE);
+        $this->eurekaRaumpositionSetzen('EurekaRaeumeAktualisieren', self::EUREKA_POS_RAEUME_LADEN);
+        $this->eurekaRaumpositionSetzen('EurekaAuswahlReinigen', $ende);
+
+        if ($partition === '') {
+            // Bestehende WebFront-Objekte bis zur ersten gültigen gemeinsamen Liste erhalten.
+            foreach ($ids as $position => $id) {
+                $ident = 'EurekaRaumID' . (int)$id;
+                if ($this->hatVariable($ident)) {
+                    $this->eurekaRaumpositionSetzen($ident, self::EUREKA_POS_RAUMSCHALTER + $position);
+                    $this->SetValue($ident, false);
+                }
+            }
+            $this->SetBuffer('EurekaNativeRaumbindung', '');
+            return;
+        }
+        $bindung = $this->eurekaRaumHinweis() === '' && $this->GetBuffer('EurekaRaumLadefehler') === ''
+            ? $this->eurekaNativeRaumbindung($partition) : '';
+        $zuruecksetzen = $bindung === '' || $bindung !== $this->GetBuffer('EurekaNativeRaumbindung');
+        foreach (array_diff($alt, array_keys($raeume)) as $id) {
+            $this->MaintainVariable('EurekaRaumID' . (int)$id, '', VARIABLETYPE_BOOLEAN, '', 0, false);
+        }
+        foreach ($ids as $position => $id) {
+            $name = $raeume[$id];
+            $ident = 'EurekaRaumID' . $id;
+            $pos = self::EUREKA_POS_RAUMSCHALTER + $position;
+            $this->MaintainVariable($ident, $name, VARIABLETYPE_BOOLEAN, ['PRESENTATION' => VARIABLE_PRESENTATION_SWITCH], $pos, true);
+            $this->eurekaRaumpositionSetzen($ident, $pos);
+            $objekt = IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+            if ($objekt !== false && IPS_GetName($objekt) !== $name) {
+                IPS_SetName($objekt, $name);
+            }
+            $this->EnableAction($ident);
+            if ($zuruecksetzen) {
+                $this->SetValue($ident, false);
+            }
+        }
+        $this->WriteAttributeString('EurekaRaumVariablen', json_encode(array_keys($raeume), JSON_THROW_ON_ERROR));
+        $this->SetBuffer('EurekaNativeRaumbindung', $bindung);
+    }
+
+    private function eurekaNativeRaumaktion(string $ident, mixed $wert): void
+    {
+        $sem = self::EUREKA_RAUM_SEMAPHOR . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($sem, 1)) {
+            echo '⛔ ' . RoboHubText::t('A room action is already in progress.');
+            return;
+        }
+        try {
+            $hinweis = $this->eurekaRaumHinweis() ?: $this->GetBuffer('EurekaRaumLadefehler');
+            $partition = RoboHubEurekaRaeume::auswahlbindung($this->eurekaPartitionsdaten());
+            $bindung = $this->eurekaNativeRaumbindung($partition);
+            if ($hinweis !== '' || $bindung === '' || $bindung !== $this->GetBuffer('EurekaNativeRaumbindung')) {
+                echo '⛔ ' . ($hinweis ?: RoboHubText::t('Eureka room identity is missing — reload the rooms.'));
+                return;
+            }
+            $schalter = [];
+            $auswahl = [];
+            foreach (array_keys($this->raumNamen()) as $id) {
+                $name = 'EurekaRaumID' . $id;
+                if ($this->hatVariable($name)) {
+                    $schalter[$name] = (int)$id;
+                    if ($this->GetValue($name)) {
+                        $auswahl[$name] = (int)$id;
+                    }
+                }
+            }
+            $limit = RoboHubEurekaProtokoll::MAX_RAEUME_PRO_AUFTRAG;
+            if (isset($schalter[$ident]) && is_bool($wert)) {
+                if ($wert && !isset($auswahl[$ident]) && count($auswahl) >= $limit) {
+                    echo '⛔ ' . RoboHubText::t('Select between 1 and %s rooms per cleaning job.', $limit);
+                    return;
+                }
+                $this->SetValue($ident, $wert);
+            } elseif ($ident === 'EurekaAuswahlReinigen' && $wert === 1) {
+                if ($auswahl === [] || count($auswahl) > $limit) {
+                    echo '⛔ ' . RoboHubText::t('Select between 1 and %s rooms per cleaning job.', $limit);
+                    return;
+                }
+                foreach (array_keys($auswahl) as $name) {
+                    $this->SetValue($name, false);
+                }
+                $parameter = ['raeume' => array_values($auswahl), 'raumauswahl' => $partition];
+            }
+        } finally {
+            IPS_SemaphoreLeave($sem);
+        }
+        if (isset($parameter)) {
+            $this->fuehreAus('raum', $parameter, 'Raumschalter');
+        }
+    }
+
     /** ROBO_RaeumeLaden($id): string — Raum-/Zonenliste aus der Karte neu holen. */
     public function RaeumeLaden(): string
     {
-        return $this->ladeRaeume();
+        $text = $this->ladeRaeume(true);
+        if ($this->istEurekaE20()) {
+            $this->kachelAktualisieren($text);
+        }
+        return $text;
     }
 
-    private function ladeRaeume(): string
+    private function ladeRaeume(bool $manuell = false): string
+    {
+        if (!$this->istEurekaE20()) {
+            return $this->raeumeAbrufen($manuell);
+        }
+        $sem = self::EUREKA_RAUM_SEMAPHOR . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($sem, 1)) {
+            return '⛔ Eureka: Raumliste wird bereits geladen.';
+        }
+        try {
+            if ($this->ReadPropertyBoolean('EurekaGesamtkarte')) {
+                $this->WriteAttributeInteger('RaeumeStand', time());
+                $text = $this->eurekaKartenAnfrage(['Aktion' => 'raeume']);
+                $this->SetBuffer('EurekaRaumLadefehler', str_starts_with($text, '⛔ ') ? substr($text, strlen('⛔ ')) : '');
+            } elseif (RoboHubEurekaPartition::istKonfiguriert()) {
+                $text = $this->raeumeAbrufen($manuell);
+                $this->SetBuffer('EurekaRaumLadefehler', str_starts_with($text, '⛔ ') ? substr($text, strlen('⛔ ')) : '');
+            } else {
+                $this->SetBuffer('EurekaRaumLadefehler', '');
+                $this->WriteAttributeInteger('RaeumeStand', time());
+                $text = '⛔ ' . $this->eurekaRaumHinweis();
+            }
+            $this->eurekaRaumstatusAktualisieren();
+            $this->eurekaNativeRaeumeAktualisieren();
+            return $text;
+        } finally {
+            IPS_SemaphoreLeave($sem);
+        }
+    }
+
+    /** Bestätigt genau das Raumlabel aus der angezeigten aktuellen Kartenansicht. */
+    public function EurekaRaumBestaetigen(int $Raum, string $Name, string $Ansicht): string
+    {
+        if (!$this->istEurekaE20() || !$this->ReadPropertyBoolean('EurekaGesamtkarte')) {
+            return '⛔ ' . RoboHubText::t('Eureka: Room control from the whole map is disabled for this device.');
+        }
+        $sem = self::EUREKA_RAUM_SEMAPHOR . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($sem, 1)) {
+            return '⛔ ' . RoboHubText::t('A room action is already in progress.');
+        }
+        try {
+            $Name = trim($Name);
+            if ($Raum > 0 && $Name === '') {
+                $Name = $this->eurekaKartenAnsicht()['namensvorschlaege'][$Raum] ?? '';
+            }
+            $vorher = $this->eurekaKartenAnsicht()['ansicht'] ?? '';
+            $text = $this->eurekaKartenAnfrage(['Aktion' => 'eurekaRaumBestaetigen',
+                'Ansicht' => $Ansicht, 'Raum' => $Raum, 'Name' => $Name]);
+            if (!str_starts_with($text, '⛔ ') || $vorher !== ($this->eurekaKartenAnsicht()['ansicht'] ?? '')) {
+                $this->eurekaRaumstatusAktualisieren();
+                $this->eurekaNativeRaeumeAktualisieren();
+                $this->kachelAktualisieren($text);
+                $this->ReloadForm();
+            }
+            return $text;
+        } finally {
+            IPS_SemaphoreLeave($sem);
+        }
+    }
+
+    private function eurekaKartenAnfrage(array $anfrage): string
+    {
+        $antwort = $this->frageKonto($anfrage + ['EurekaGesamtInstanz' => $this->InstanceID,
+            'Geraet' => $this->ReadPropertyString('GeraetID')]);
+        if (!$antwort['ok']) {
+            if (isset($antwort['eurekaKartenstand'])) {
+                $this->eurekaKartenstandUebernehmen($antwort['eurekaKartenstand']);
+            }
+            return '⛔ ' . $antwort['fehler'];
+        }
+        return $this->eurekaKartenstandUebernehmen($antwort['daten'],
+            $anfrage['Aktion'] === 'eurekaRaumBestaetigen' && $anfrage['Raum'] === 0);
+    }
+
+    private function eurekaKartenstandUebernehmen(array $daten, bool $zurueckgesetzt = false): string
+    {
+        if ($daten === []) {
+            $this->WriteAttributeString('EurekaKartenAnsicht', '{}');
+            $this->WriteAttributeString('Karte', '{}');
+            $this->WriteAttributeInteger('RaeumeStand', 0);
+            $this->SetBuffer('EurekaRaumLadefehler', '');
+            $this->MaintainVariable('Raum', '', VARIABLETYPE_INTEGER, '', 0, false);
+            foreach (json_decode($this->ReadAttributeString('EurekaRaumVariablen'), true) ?: [] as $id) {
+                $this->MaintainVariable('EurekaRaumID' . (int)$id, '', VARIABLETYPE_BOOLEAN, '', 0, false);
+            }
+            $this->WriteAttributeString('EurekaRaumVariablen', '[]');
+            $this->kartenBildPlanen();
+            return '⛔ ' . $this->eurekaRaumHinweis();
+        }
+        $partition = $daten['eurekaPartition'] ?? null;
+        if (($partition['schema'] ?? null) !== RoboHubEurekaGesamtkarte::SCHEMA ||
+            RoboHubEurekaRaeume::auswahlbindung($partition) === '') {
+            return '⛔ ' . RoboHubText::t('Eureka room identity is missing — reload the rooms.');
+        }
+        $raeume = $daten['raeume'];
+        $alt = $this->eurekaKartenAnsicht();
+        // Alte Namen bleiben nach einem Entzug als Vorschlag für die erneute Bestätigung erhalten.
+        $vorschlaege = !$zurueckgesetzt && ($alt['houseId'] ?? null) === $daten['eurekaKarte']['houseId']
+            ? array_diff_key(($alt['raeume'] ?? []) + ($alt['namensvorschlaege'] ?? []), $raeume) : [];
+        $this->WriteAttributeString('EurekaKartenAnsicht', json_encode($daten['eurekaKarte'] + [
+            'geraet' => $this->ReadPropertyString('GeraetID'),
+            'konto' => (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0),
+            'partition' => $partition, 'raeume' => $raeume,
+            'namensvorschlaege' => $vorschlaege,
+        ], JSON_THROW_ON_ERROR));
+        $this->MaintainVariable('Raum', RoboHubText::t('Clean room'), VARIABLETYPE_INTEGER,
+            $this->presEnum($raeume), self::EUREKA_POS_RAUM, $raeume !== []);
+        if ($raeume !== []) {
+            $this->EnableAction('Raum');
+        }
+        $marken = [];
+        foreach ($daten['marken'] as $marke) {
+            if (isset($raeume[$marke['id']])) {
+                $marke['name'] = $raeume[$marke['id']];
+                $marken[] = $marke;
+            }
+        }
+        $this->WriteAttributeString('Karte', json_encode([
+            'bild' => $daten['bild'], 'marken' => $marken, 'format' => $daten['format'], 'station' => null,
+        ], JSON_THROW_ON_ERROR));
+        if (($alt['vorschau'] ?? null) !== $daten['eurekaKarte']['vorschau'] ||
+            ($alt['raeume'] ?? null) !== $raeume) {
+            $this->kartenBildPlanen();
+        }
+        $this->SetBuffer('EurekaRaumLadefehler', '');
+        $this->WriteAttributeInteger('RaeumeStand', time());
+        return $raeume === [] ? 'ℹ️ ' . RoboHubText::t('Eureka: Confirm the room labels in the device form.')
+            : RoboHubText::t('✅ %s rooms/zones: %s.', count($raeume), implode(', ', $raeume));
+    }
+
+    private function raeumeAbrufen(bool $manuell): string
     {
         $this->WriteAttributeInteger('RaeumeStand', time());
         $this->WriteAttributeBoolean('TeppichGeladen', $this->ReadPropertyBoolean('KarteTeppich'));
@@ -1781,6 +2309,19 @@ class RoboHubGeraet extends IPSModule
             return '⛔ ' . $antwort['fehler'];
         }
         $daten = (array)$antwort['daten'];
+        $partition = null;
+        if ($this->istEurekaE20()) {
+            $partition = is_array($daten['eurekaPartition'] ?? null) ? $daten['eurekaPartition'] : [];
+            if (RoboHubEurekaRaeume::auswahlbindung($partition) === '') {
+                return '⛔ ' . RoboHubText::t('Eureka room identity is missing — reload the rooms.');
+            }
+            $altRoh = $this->ReadAttributeString('EurekaPartition');
+            $alt = json_decode($altRoh, true);
+            if (!$manuell && ($altRoh !== '' || $this->raumNamen() !== []) &&
+                !in_array(RoboHubEurekaRaeume::partitionsidentitaetVergleichen(is_array($alt) ? $alt : [], $partition), ['gleich', 'nur-raster-abweichend'], true)) {
+                return '⛔ ' . RoboHubText::t('Eureka room identity has changed. Reload the rooms and select them again.');
+            }
+        }
         if (isset($daten['zeitplanRoh'])) {
             $this->WriteAttributeString('ZeitplanRoh', (string)$daten['zeitplanRoh']);
         }
@@ -1814,15 +2355,20 @@ class RoboHubGeraet extends IPSModule
         $alt = json_decode((string)$this->ReadAttributeString('Raeume'), true) ?: [];
         if ($alt != $raeume || !$this->hatVariable('Raum')) {
             $this->WriteAttributeString('Raeume', (string)json_encode($raeume));
-            $this->MaintainVariable('Raum', $this->klasse() === RoboHubModell::KLASSE_MAEHER ? RoboHubText::t('Mow zone') : RoboHubText::t('Clean room'), VARIABLETYPE_INTEGER, $this->presEnum(array_map([RoboHubText::class, 'raum'], $raeume)), 6, true);
+            $this->MaintainVariable('Raum', $this->klasse() === RoboHubModell::KLASSE_MAEHER ? RoboHubText::t('Mow zone') : RoboHubText::t('Clean room'), VARIABLETYPE_INTEGER, $this->presEnum(array_map([RoboHubText::class, 'raum'], $raeume)), $partition !== null ? self::EUREKA_POS_RAUM : 6, true);
             $this->EnableAction('Raum');
+        }
+        if ($partition !== null) {
+            $this->WriteAttributeString('EurekaPartition', (string)json_encode($partition));
         }
         // Nach den Raum-/Zonennamen, damit die Pläne schon die neuen Namen tragen.
         if (isset($daten['zeitplaene']) && is_array($daten['zeitplaene'])) {
             $this->zeitplaeneUebernehmen($daten['zeitplaene']);
         }
         $this->raumEinstellungenVariable();
-        $this->kachelAktualisieren();
+        if ($partition === null) {
+            $this->kachelAktualisieren();
+        }
         return RoboHubText::t('✅ %s rooms/zones: %s.', count($raeume), implode(', ', $raeume));
     }
 
@@ -1976,6 +2522,30 @@ class RoboHubGeraet extends IPSModule
     private const MELDE_TOENE   = ['alarm', 'bell', 'boom', 'buzzer', 'connected', 'dark', 'digital', 'drums', 'duck', 'full',
         'happy', 'horn', 'inception', 'kazoo', 'roll', 'siren', 'space', 'trickling', 'turn'];
 
+    private const EUREKA_EINSTELLUNGEN = ['Reinigungsmodus', 'Saugstufe', 'Wassermenge', 'Durchgaenge', 'Teppichmodus'];
+
+    private function eurekaEinstellungSetzen(string $feld, $wert): string
+    {
+        $text = $this->befehlText('setze', ['feld' => $feld, 'wert' => $wert]);
+        if (strpos($text, '⛔') !== 0) {
+            $this->SetValue($feld, (int)$wert);
+        }
+        return $text;
+    }
+
+    private function einstellungsName(string $ident): string
+    {
+        $name = RoboHubModell::FELDER[$ident][0];
+        if ($this->istEurekaE20()) {
+            $name = match ($ident) {
+                'Durchgaenge' => 'Cleaning passes (rooms)',
+                'Teppichmodus' => 'Carpet boost (last sent)',
+                default => $name,
+            };
+        }
+        return RoboHubText::wert($name);
+    }
+
     /** Einstellungen, die die Kachel zeigt (Reihenfolge = Anzeige); schaltbar nur mit Auswahlliste + Aktion. */
     private const KACHEL_EINSTELLUNGEN = ['Reinigungsmodus', 'Saugstufe', 'Wassermenge', 'Reinigungsroute', 'Durchgaenge', 'Kantenreinigung', 'BehaelterVoll',
         'Schnitthoehe', 'Scheinwerfer', 'Maehzeiten', 'Regenverzoegerung', 'Zeitzuschlag',
@@ -2063,6 +2633,44 @@ class RoboHubGeraet extends IPSModule
         $this->WriteAttributeBoolean('OfflineGemeldet', false);
     }
 
+    private function eurekaErreichbarkeitsnachweis(int $jetzt): array
+    {
+        $nachweis = json_decode($this->GetBuffer('EurekaErreichbarkeit'), true);
+        if ($this->ReadPropertyBoolean('Deaktiviert') || !is_bool($nachweis['online'] ?? null) ||
+            ($nachweis['geraet'] ?? '') !== $this->ReadPropertyString('GeraetID') ||
+            ($nachweis['konto'] ?? 0) !== (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0) ||
+            ($nachweis['zeit'] ?? 0) > $jetzt || ($nachweis['bis'] ?? 0) < $jetzt) {
+            return [];
+        }
+        return $nachweis;
+    }
+
+    private function eurekaErreichbarkeitAktualisieren(array $daten = []): void
+    {
+        $jetzt = time();
+        $nachweis = $this->eurekaErreichbarkeitsnachweis($jetzt);
+        $online = $daten['online'] ?? null;
+        $zeit = $daten['erreichbarkeit']['nachweiszeit'] ?? null;
+        // Ein fehlendes connected erneuert keinen Nachweis. Bei Gleichstand hat Offline Vorrang.
+        if (is_bool($online) && is_int($zeit) && $zeit > 0 && $zeit <= $jetzt &&
+            $jetzt - $zeit <= RoboHubEurekaZustand::MAX_STATUSALTER_S &&
+            ($zeit > ($nachweis['zeit'] ?? 0) || ($zeit === ($nachweis['zeit'] ?? 0) && !$online))) {
+            $nachweis = [
+                'online' => $online, 'zeit' => $zeit, 'bis' => $zeit + RoboHubEurekaZustand::MAX_STATUSALTER_S,
+                'geraet' => $this->ReadPropertyString('GeraetID'),
+                'konto' => (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0),
+            ];
+            $this->SetBuffer('EurekaErreichbarkeit', (string)json_encode($nachweis));
+        }
+        // Die gemeinsame boolesche Variable zeigt an, ob ein aktueller Online-Nachweis vorliegt.
+        $bestaetigt = ($nachweis['online'] ?? null) === true;
+        $this->SetValue('Erreichbar', $bestaetigt);
+        if ($bestaetigt) {
+            $this->wiederErreichbar();
+        }
+        $this->SetTimerInterval('EurekaErreichbarkeit', $nachweis === [] ? 0 : ($nachweis['bis'] - $jetzt + 1) * 1000);
+    }
+
     // -----------------------------------------------------------------
     // Kachel (Kachel-Visualisierung) und eigenständige Seite (IPSView)
     // -----------------------------------------------------------------
@@ -2123,13 +2731,16 @@ class RoboHubGeraet extends IPSModule
             }
             $cmd = (string)$_GET['cmd'];
             $wert = (string)($_GET['wert'] ?? '');
-            if (!in_array($cmd, ['Befehl', 'Raum', 'Raeume', 'Zuruecksetzen', 'Zeitplan', 'Einstellung', 'Programm'], true)) {
+            if (!in_array($cmd, ['Befehl', 'Raum', 'Raeume', 'Zuruecksetzen', 'Zeitplan', 'Einstellung', 'Programm'], true) &&
+                !($cmd === 'RaeumeLaden' && $this->istEurekaE20())) {
                 echo json_encode(['ok' => false, 'text' => RoboHubText::t('⛔ Unknown command.')]);
                 return;
             }
             try {
                 if ($cmd === 'Befehl') {
                     $text = $this->befehlText($this->befehlsName((int)$wert), []);
+                } elseif ($cmd === 'RaeumeLaden') {
+                    $text = $this->RaeumeLaden();
                 } elseif ($cmd === 'Programm') {
                     // ProgrammStarten nimmt nur IDs aus der gemerkten Liste.
                     $text = ctype_digit($wert) ? $this->ProgrammStarten((int)$wert) : RoboHubText::t('⛔ Unknown command.');
@@ -2144,6 +2755,9 @@ class RoboHubGeraet extends IPSModule
                     $erlaubt = array_column((array)(json_decode($this->kachelDaten(false, ''), true)['einstellungen'] ?? []), 'id');
                     if (!in_array($feld, $erlaubt, true) || !is_numeric($neu)) {
                         $text = RoboHubText::t('⛔ Unknown command.');
+                    } elseif ($this->istEurekaE20()) {
+                        $text = $this->eurekaEinstellungSetzen($feld,
+                            preg_match('/\A-?[0-9]+\z/', $neu) ? (int)$neu : null);
                     } else {
                         $this->RequestAction($feld, (int)$neu);
                         $name = RoboHubText::wert(RoboHubModell::FELDER[$feld][0]);
@@ -2151,13 +2765,19 @@ class RoboHubGeraet extends IPSModule
                     }
                 } else {
                     $start = self::raumStart($wert);
-                    $text = $start['raeume'] === [] ? RoboHubText::t('⛔ No room ID given.') : $this->befehlText('raum', $start);
+                    if ($this->istEurekaE20()) { $start['raumauswahl'] ??= ''; }
+                    $text = $start['raeume'] === [] ? RoboHubText::t('⛔ No room ID given.') : $this->befehlText('raum', $start, 'WebHook');
                 }
             } catch (Throwable $e) {
                 $text = '⛔ ' . $e->getMessage();
             }
-            $this->kachelAktualisieren($text);
-            echo json_encode(['ok' => strpos($text, '⛔') !== 0, 'text' => $text], JSON_UNESCAPED_UNICODE);
+            $antwort = ['ok' => strpos($text, '⛔') !== 0, 'text' => $text];
+            if ($cmd === 'RaeumeLaden') {
+                $antwort['daten'] = json_decode($this->kachelDaten(true, $key, $text, false), true);
+            } else {
+                $this->kachelAktualisieren($text);
+            }
+            echo json_encode($antwort, JSON_UNESCAPED_UNICODE);
             return;
         }
         if (isset($_GET['foto'])) {
@@ -2186,15 +2806,15 @@ class RoboHubGeraet extends IPSModule
         }
     }
 
-    /** Texte der Kachel (module.html schlägt sie per T() nach; Deutsch aus locale.json). */
     /** Abschnitte der Kachel, die sich im Formular ausblenden lassen: Eigenschaft => Schlüssel in der Kachel. */
     private const KACHEL_ABSCHNITTE = [
         'KachelRaeume' => 'raeume', 'KachelStation' => 'station', 'KachelProgramme' => 'programme', 'KachelZeitplaene' => 'zeitplaene',
         'KachelUebersicht' => 'uebersicht', 'KachelTeile' => 'teile', 'KachelDetails' => 'details', 'KachelHindernisse' => 'hindernisse',
     ];
 
+    /** Texte der Kachel (module.html schlägt sie per T() nach; Deutsch aus locale.json). */
     private const KACHEL_TEXTE = ['language code: en', 'charging', 'full', 'Currently not reachable', 'Display only — control not enabled for this page', 'Map', 'Station', 'Live · %s', 'Mow zone', 'Clean room', 'Mode as set', 'Suction level as set', 'Mowing %s', 'Cleaning %s', 'Mow %s', 'Clean %s', 'Schedules', 'Schedule off', 'Schedule on', 'on', 'off', 'Overview', 'Consumables', 'Reset %s', 'Yes, reset', 'No', 'Reset after replacing/cleaning', '%s more OK', 'All %s OK', 'less', 'As of %s', '%s sent …', 'sent', 'rejected', 'No connection to Symcon', 'Start', 'Pause', 'Locate', 'Room names in the map', 'Hide names', 'Show names', 'Enlarge map', 'Shrink map', 'Close', 'Settings', 'Details', 'Routines', 'Routine %s', 'Empty dustbin', 'Wash mop', 'Dry mop', 'Stop station task',
-        'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey', '%s washes', 'Camera', 'Recently detected', 'Loading photo …', 'Photo not available in full size'];
+        'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey', '%s washes', 'Camera', 'Recently detected', 'Loading photo …', 'Photo not available in full size', 'Reachability unknown', 'Reload rooms', 'Select up to %s rooms per cleaning job.'];
 
     /**
      * Raumknöpfe ordnen (PN mik 144995/33): 0 wie vom Roboter geliefert, 1 nach der Reinigungsreihenfolge
@@ -2316,12 +2936,18 @@ class RoboHubGeraet extends IPSModule
         // zeigt sie ohne Bedienung als Text. Ohne Auswahlliste (nur Text) wie bisher im Überblick.
         $optionenAlle = json_decode((string)$this->ReadAttributeString('Optionen'), true) ?: [];
         $einstellungen = [];
-        foreach ($einst ? self::KACHEL_EINSTELLUNGEN : [] as $ident) {
+        $eureka = $this->istEurekaE20();
+        $raumHinweis = $eureka ? $this->eurekaRaumHinweis() : '';
+        $felder = $eureka ? self::EUREKA_EINSTELLUNGEN : self::KACHEL_EINSTELLUNGEN;
+        foreach ($einst ? $felder : [] as $ident) {
+            if ($ident === 'Durchgaenge' && $raumHinweis !== '') {
+                continue;
+            }
             $t = $this->auswahlText($ident);
             if ($t === null) {
                 continue;
             }
-            $name = RoboHubText::wert(RoboHubModell::FELDER[$ident][0]);
+            $name = $this->einstellungsName($ident);
             if (is_array($optionenAlle[$ident] ?? null) && $this->hatAktion($ident)) {
                 $liste = [];
                 foreach ($optionenAlle[$ident] as $wert => $caption) {
@@ -2350,9 +2976,12 @@ class RoboHubGeraet extends IPSModule
             $info[] = RoboHubText::t('🧹 so far %s%s min', (int)$flaeche > 0 ? $flaeche . ' m² · ' : '', (int)$this->wert('Dauer'));
         }
 
+        $raumauswahl = $this->istEurekaE20()
+            ? RoboHubEurekaRaeume::auswahlbindung($this->eurekaPartitionsdaten())
+            : null;
         $raeume = [];
         $einst = $this->raumEinstellungenZeilen();
-        foreach ($this->raumNamen() as $id => $name) {
+        foreach (($raumHinweis === '' ? $this->raumNamen() : []) as $id => $name) {
             $raeume[] = ['id' => (int)$id, 'name' => (string)$name, 'info' => isset($einst[(int)$id]) ? (string)preg_replace('/^(\d+\. )?' . preg_quote((string)$name, '/') . ': /u', '', $einst[(int)$id]) : ''];
         }
         $raeume = self::raeumeSortieren($raeume, $this->ReadPropertyInteger('RaumReihenfolge'), (array)((json_decode((string)$this->ReadAttributeString('RaumEinstellungen'), true) ?: [])['raeume'] ?? []));
@@ -2367,13 +2996,20 @@ class RoboHubGeraet extends IPSModule
             'unterzeile'  => implode(' · ', $unter),
             'akku'        => $this->wert('Akku') === null ? null : (int)$this->wert('Akku'),
             'laedt'       => (bool)$this->wert('Laedt'),
-            'erreichbar'  => $this->wert('Erreichbar') !== false,
+            'erreichbar'  => $this->istEurekaE20() ? ($this->eurekaErreichbarkeitsnachweis(time())['online'] ?? null)
+                : $this->wert('Erreichbar') !== false,
             'fehler'      => self::istFehler($fehler) ? $fehler : '',
             'hinweise'    => $hinweise,
             'info'        => $info,
             'einstellungen' => $einstellungen,
             'details'     => $this->kachelDetails($klasse),
             'raeume'      => $raeume,
+            'raumauswahl' => $raumauswahl,
+            'raumHinweis' => $raumHinweis,
+            'raumLadefehler' => $eureka && $this->eurekaRaumquelleVerfuegbar() ? $this->GetBuffer('EurekaRaumLadefehler') : '',
+            'raeumeNeuLaden' => $eureka && $this->eurekaRaumquelleVerfuegbar(),
+            'raumLimit'   => $eureka ? RoboHubEurekaProtokoll::MAX_RAEUME_PRO_AUFTRAG : null,
+            'eureka'     => $eureka,
             'programme'   => $this->kachelProgramme(),
             'karte'       => $this->kachelKarte(),
             // Auswahl für „Raum reinigen mit Wahl" aus den Treiber-Optionen (herstellerneutral).
@@ -2680,11 +3316,32 @@ class RoboHubGeraet extends IPSModule
                 return $id . ': ' . $name;
             }, array_keys($raeume), $raeume)));
 
+        $eureka = $this->istEurekaE20();
+        if ($eureka) {
+            $hinweis = $this->eurekaRaumquelleVerfuegbar() ? $this->GetBuffer('EurekaRaumLadefehler') : '';
+            $hinweis = $hinweis ?: $this->eurekaRaumHinweis();
+            if ($hinweis !== '') {
+                $raumZeile = $hinweis;
+            }
+        }
+        $aktionen = [
+            ['type' => 'Button', 'caption' => '🔄 Update now', 'onClick' => 'echo ROBO_Aktualisieren($id);'],
+        ];
+        if (!$eureka) {
+            $aktionen[] = ['type' => 'Button', 'caption' => '📍 Locate', 'onClick' => 'echo ROBO_Orten($id);'];
+        }
+        if (!$eureka || $this->eurekaRaumquelleVerfuegbar()) {
+            $aktionen[] = ['type' => 'Button', 'caption' => '🗺️ Reload rooms', 'onClick' => 'echo ROBO_RaeumeLaden($id);'];
+        }
+        $aktionen[] = ['type' => 'Button', 'caption' => '📋 Show raw data', 'onClick' => 'echo ROBO_Rohdaten($id);'];
+
         return [
             'type' => 'ExpansionPanel', 'expanded' => true,
             'caption' => '🤖  Device',
             'items' => [
                 ['type' => 'CheckBox', 'name' => 'Deaktiviert', 'caption' => '🔌 Deactivate this robot (no polling, no commands; account and other robots keep running)'],
+                ['type' => 'CheckBox', 'name' => 'EurekaGesamtkarte', 'visible' => $eureka,
+                    'caption' => 'Eureka room control from the whole map (confirm room names manually)'],
                 ['type' => 'Label', 'caption' => RoboHubText::t('🔗 %s%s%s (taken over from the configurator)', $klasse, ($this->ReadPropertyString('Modell') !== '' ? RoboHubText::t(', model %s', $this->ReadPropertyString('Modell')) : ''), ($this->ReadPropertyString('GeraetID') !== '' ? RoboHubText::t(', device ID %s', $this->ReadPropertyString('GeraetID')) : ''))],
                 $this->kontoZeile(),
                 ['type' => 'Label', 'name' => 'AbrufZeile', 'caption' => $zeile],
@@ -2692,12 +3349,7 @@ class RoboHubGeraet extends IPSModule
                 ['type' => 'Label', 'caption' => RoboHubText::t('While the robot is working, RoboHub automatically polls every %s s — unless real-time messages arrive (account instance). Shorter intervals load the vendor cloud, which imposes a lockout period after too many requests.', self::TAKT_AKTIV_S)],
                 ['type' => 'Label', 'caption' => $this->ReadAttributeInteger('LetzteEchtzeit') > 0 ? RoboHubText::t('⚡ Last real-time message %s.', date('d.m.Y H:i:s', $this->ReadAttributeInteger('LetzteEchtzeit'))) : 'ℹ️ No real-time message received yet.'],
                 ['type' => 'Label', 'caption' => $raumZeile],
-                ['type' => 'RowLayout', 'items' => [
-                    ['type' => 'Button', 'caption' => '🔄 Update now', 'onClick' => 'echo ROBO_Aktualisieren($id);'],
-                    ['type' => 'Button', 'caption' => '📍 Locate', 'onClick' => 'echo ROBO_Orten($id);'],
-                    ['type' => 'Button', 'caption' => '🗺️ Reload rooms', 'onClick' => 'echo ROBO_RaeumeLaden($id);'],
-                    ['type' => 'Button', 'caption' => '📋 Show raw data', 'onClick' => 'echo ROBO_Rohdaten($id);'],
-                ]],
+                ['type' => 'RowLayout', 'items' => $aktionen],
             ],
         ];
     }
@@ -2829,8 +3481,8 @@ class RoboHubGeraet extends IPSModule
     }
 
     /**
-     * Neuer Fehler → einmal an alle Meldeziele. Derselbe Fehler meldet sich nicht bei jedem Abruf erneut;
-     * erst wenn er weg war (oder ein anderer kommt), gibt es wieder eine Meldung.
+     * Neuer Fehler → einmal an alle Meldeziele. Bei Eureka bleibt auch mit
+     * nachträglich präzisiertem Text der Beginn desselben Ereignisses erhalten.
      */
     private function fehlerMelden(string $fehler): void
     {
@@ -2840,13 +3492,34 @@ class RoboHubGeraet extends IPSModule
             }
             return;
         }
-        if ($fehler === $this->ReadAttributeString('GemeldeterFehler')) {
+        $gemeldet = $this->ReadAttributeString('GemeldeterFehler');
+        if ($fehler === $gemeldet) {
             return;
         }
         $this->WriteAttributeString('GemeldeterFehler', $fehler);
+        if ($this->istEurekaE20()) {
+            $zeit = $gemeldet === '' ? time() : $this->ReadAttributeInteger('LetzteStoerungZeitpunkt');
+            $this->WriteAttributeString('LetzteStoerung', $fehler);
+            $this->WriteAttributeInteger('LetzteStoerungZeitpunkt', $zeit);
+            $this->stoerungAnzeigen($fehler, $zeit);
+            if ($gemeldet !== '') {
+                return;
+            }
+        }
         if ($this->meldeziele() !== []) {
             $this->meldungSenden(IPS_GetName($this->InstanceID), RoboHubText::t('Error: %s', $fehler));
         }
+    }
+
+    private function stoerungAnzeigen(string $text, int $zeit): void
+    {
+        if ($text === '' || $zeit <= 0) { return; }
+        $this->MaintainVariable('LetzteStoerung', RoboHubText::t('Last fault'), VARIABLETYPE_STRING,
+            ['PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION], 98, true);
+        $this->SetValue('LetzteStoerung', $text);
+        $this->MaintainVariable('LetzteStoerungZeitpunkt', RoboHubText::t('Last fault time'), VARIABLETYPE_INTEGER,
+            $this->presAnzeige([$zeit => date('d.m.Y H:i:s', $zeit)]), 99, true);
+        $this->SetValue('LetzteStoerungZeitpunkt', $zeit);
     }
 
     /** @return int[] eingetragene Ziel-Instanzen */
@@ -2968,6 +3641,44 @@ class RoboHubGeraet extends IPSModule
         ];
     }
 
+    private function eurekaKartenFormular(): array
+    {
+        if (!$this->istEurekaE20() || !$this->ReadPropertyBoolean('EurekaGesamtkarte')) {
+            return [];
+        }
+        $items = [['type' => 'Button', 'caption' => 'Reload map and room labels',
+            'onClick' => 'IPS_RequestAction($id, "EurekaKartenFormularLaden", 0);']];
+        $karte = $this->eurekaKartenAnsicht();
+        if (RoboHubEurekaGesamtkarte::fingerabdruckGueltig($karte['ansicht'] ?? null) &&
+            $this->GetBuffer('EurekaRaumLadefehler') === '') {
+            $ansicht = var_export($karte['ansicht'], true);
+            $items[] = ['type' => 'Label', 'caption' => RoboHubText::t('Floor %s · %s', $karte['houseId'], $karte['kartenname'])];
+            $items[] = ['type' => 'Image', 'image' => $karte['vorschau'], 'width' => '420px'];
+            $optionen = [['caption' => 'Select a room label', 'value' => 0]];
+            $namen = $this->raumNamen();
+            foreach ($karte['labels'] as $raum) {
+                $bezeichnung = $raum;
+                if (isset($namen[$raum])) {
+                    $bezeichnung .= ' · ' . $namen[$raum];
+                } elseif (isset($karte['namensvorschlaege'][$raum])) {
+                    $bezeichnung .= ' · ' . $karte['namensvorschlaege'][$raum];
+                }
+                $optionen[] = ['caption' => isset($namen[$raum]) ? $bezeichnung
+                    : RoboHubText::t('%s · Awaiting confirmation', $bezeichnung), 'value' => (int)$raum];
+            }
+            $items[] = ['type' => 'RowLayout', 'items' => [
+                ['type' => 'Select', 'name' => 'EurekaRaumlabel', 'caption' => 'Room label', 'options' => $optionen, 'value' => 0],
+                ['type' => 'ValidationTextBox', 'name' => 'EurekaRaumname', 'caption' => 'Confirmed name'],
+                ['type' => 'Button', 'caption' => 'Assign room name',
+                    'onClick' => 'echo ROBO_EurekaRaumBestaetigen($id, (int)$EurekaRaumlabel, (string)$EurekaRaumname, ' . $ansicht . ');'],
+            ]];
+            $items[] = ['type' => 'Button', 'caption' => 'Reset all room assignments',
+                'confirm' => 'Remove all confirmed room names for this device instance?',
+                'onClick' => 'echo ROBO_EurekaRaumBestaetigen($id, 0, "", ' . $ansicht . ');'];
+        }
+        return [['type' => 'ExpansionPanel', 'caption' => 'Eureka room assignments', 'expanded' => true, 'items' => $items]];
+    }
+
     public function GetConfigurationForm()
     {
         $status = [
@@ -2976,6 +3687,6 @@ class RoboHubGeraet extends IPSModule
             ['code' => 201, 'icon' => 'error', 'caption' => 'Account must be signed in again'],
             ['code' => 202, 'icon' => 'inactive', 'caption' => 'Update failed — will be retried automatically'],
         ];
-        return $this->robohubBuildForm($this->robohubFachpanels(), [], $status);
+        return $this->robohubBuildForm($this->robohubFachpanels(), $this->eurekaKartenFormular(), $status);
     }
 }

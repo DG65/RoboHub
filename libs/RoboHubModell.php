@@ -154,6 +154,8 @@ final class RoboHubModell
         'Zustand'            => ['State', 1, '', 0, 10],
         'ZustandRoh'         => ['State (vendor)', 3, '', 0, 11],
         'Fehler'             => ['Error', 3, '', 0, 12],
+        'LetzteStoerung'     => ['Last fault', 3, '', 0, 98],
+        'LetzteStoerungZeitpunkt' => ['Last fault time', 1, '', 0, 99],
         'Meldung'            => ['Last message', 3, '', 0, 13],
         'Akku'               => ['Battery', 1, ' %', 0, 20],
         'Laedt'              => ['Charging', 0, '', 0, 21],
@@ -173,6 +175,7 @@ final class RoboHubModell
         'Regenverzoegerung'  => ['Rain delay', 3, '', 0, 39],
         'Zeitzuschlag'       => ['Zeitzuschlag', 3, '', 0, 46],
         'Reinigungsroute'    => ['Cleaning route', 3, '', 0, 47],
+        'Teppichmodus'       => ['Carpet boost', 3, '', 0, 48],
         'Flaeche'            => ['Cleaned area', 1, ' m²', 0, 40],
         'Dauer'              => ['Cleaning time', 1, ' min', 0, 41],
         'Fortschritt'        => ['Progress', 1, ' %', 0, 42],
@@ -292,6 +295,9 @@ interface RoboHubBefehlsumfang
 
 final class RoboHubFehler extends Exception
 {
+    /** Feste, ausgabesichere Detailcodes einer Diagnose. */
+    public array $diagnosecodes = [];
+
     /** Sekunden, die der Treiber laut Gegenstelle warten soll (0 = unbekannt). */
     public $warteSekunden = 0;
     /**
