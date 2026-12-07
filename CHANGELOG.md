@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.1 (07.12.2026)
+
+- **Dreame: Kartenkennung im Debug** (Forum mik 144995/44–45, Aqua 20: nach „Räume neu laden“ richtige Karte, beim Reinigen
+  erscheint wieder die ältere) — `RoboHubDreame::kartenKennung()`: Kartennummer (Kopf Byte 0), Rahmennummer, `saveMapId` und
+  `curid` aus dem JSON (Tasshack map.py: `saveMapId` = gespeicherte Karte, auf der der Live-Rahmen beruht). Steht im Debug
+  „Karte“ und „Live-Karte“ sowie in der Kartenobjekt-Info (gespeicherte Karte und Echtzeit-6.3). Nur Diagnose, keine Änderung
+  an der Darstellung.
+
 ## 0.67.0 (07.12.2026)
 
 - **Dreame: Zuschnitt an den Raumumrissen** (PN mik 144995/42, Aqua 20: die App schneidet ab, was der Roboter durch die

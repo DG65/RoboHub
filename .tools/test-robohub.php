@@ -874,6 +874,10 @@ $zweiRaeume['pixel'][8] = chr(5);   // Datenzeile 0, Spalte 8: Raum 5 ohne Umris
 $teilUmriss = RoboHubKartenbild::sauger($zweiRaeume + ['json' => ['seg_inf' => ['3' => [], '5' => []]]], [3 => 'Esszimmer', 5 => 'Bad'], false, [], false, [3 => [[0, 0], [300, 0], [300, 300], [0, 300]]]);
 check('Raum ohne Umriss bleibt ganz, Wände ohne Raum bleiben dann ebenfalls', $teilUmriss['zuschnitt'] === ['umrisse' => 1, 'genutzt' => 1, 'entfernt' => 7] && $teilUmriss['format'] === round(10 / 6, 3),
     json_encode($teilUmriss['zuschnitt'] ?? null) . ' ' . $teilUmriss['format']);
+$kk = RoboHubDreame::kartenKennung(['nummer' => 10, 'rahmenNr' => 3, 'json' => ['saveMapId' => 1, 'curid' => 7]]);
+check('Kartenkennung zeigt Kartennummer, Rahmen, saveMapId, curid', $kk === 'Kartennummer 10, Rahmen 3, saveMapId 1, curid 7', $kk);
+$kk = RoboHubDreame::kartenKennung(['json' => []]);
+check('Kartenkennung ohne Felder → Striche', $kk === 'Kartennummer –, Rahmen –, saveMapId –, curid –', $kk);
 check('leere Karte → kein Bild', RoboHubKartenbild::sauger(['json' => [], 'breite' => 3, 'hoehe' => 3, 'pixel' => str_repeat("\0", 9)], [])['bild'] === '');
 check('zu kurze Bilddaten → kein Bild statt Absturz', RoboHubKartenbild::sauger(['json' => [], 'breite' => 30, 'hoehe' => 30, 'pixel' => 'abc'], [])['bild'] === '');
 

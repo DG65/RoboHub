@@ -1831,7 +1831,8 @@ PEM;
         $this->umrissDebug('Karte', $roh, $bild);
         // Raum-Einstellungen mit dem Stand der App stehen im Kartenobjekt hinter 6.3 (ioBroker
         // mapController _loadCleansetFromObject); die Karte selbst trägt keine.
-        $info = 'Kartendatei ' . json_encode($aufbau) . ' | ';
+        $this->dbg('Karte', self::kartenKennung($roh));
+        $info = 'Kartendatei ' . json_encode($aufbau) . ' | ' . self::kartenKennung($roh) . ' | ';
         // Fehlersuche: Gerätedaten der Cloud (beim Mäher stehen dort Karte und Pläne) —
         // Felder, Größen und kurze Inhalte, um den Ablageort der App-Raumeinstellungen zu finden.
         try {
@@ -2006,6 +2007,8 @@ PEM;
             'station' => [$vz((int)$k['sx']), $vz((int)$k['sy'])],
             'roboter' => [$vz((int)$k['rx']), $vz((int)$k['ry']), $vz((int)$k['rw'])],
             'pixel'   => (string)substr($roh, 27, $breite * $hoehe),
+            'nummer'  => (int)$k['mapId'],
+            'rahmenNr' => (int)$k['frameId'],
         ];
     }
 
@@ -2061,6 +2064,9 @@ PEM;
         }
         $json = self::kartenObjektLesen(trim($inhalt), $schluessel);
         $info .= ' | ' . strlen($inhalt) . ' Zeichen, Anfang ' . json_encode(substr($inhalt, 0, 12)) . ' | ' . ($json === null ? 'nicht lesbar' : 'Schlüssel ' . implode(', ', array_keys($json)));
+        if ($json !== null) {
+            $info .= ' | ' . self::kartenKennung(['json' => $json]);
+        }
         $this->dbg('Kartenobjekt', $datei . ': ' . $info);
         return ($json !== null && isset($json['cleanset'])) ? $json : null;
     }
@@ -2335,9 +2341,23 @@ PEM;
         $bild = RoboHubKartenbild::sauger($roh, $raeume, true, $versteckt, false, (array)($geraet['umrisse'] ?? []));
         $this->umrissDebug('Live-Karte', $roh, $bild);
         $bild += self::raumEinstellungenAus($roh['json'], $this->hatMoppAnhebung((array)($geraet['stand'] ?? [])));
+        $this->dbg('Live-Karte', self::kartenKennung($roh));
         $this->dbg('Live-Karte', $roh['breite'] . '×' . $roh['hoehe'] . ', Kodierung „' . $bild['kodierung'] . '", Weg ' . count($bild['weg'] ?? []) . ' Stücke, Roboter ' . json_encode($bild['roboter'] ?? null));
         unset($bild['kodierung']);
         return ['raeume' => $raeume] + $bild + ['hindernisse' => self::hindernisseAus((array)($roh['json'] ?? []))];
+    }
+
+    /**
+     * Welche Karte ein Rahmen zeigt: Kartennummer (Kopf Byte 0), Rahmennummer, saveMapId/curid aus dem JSON
+     * (Tasshack map.py: saveMapId = gespeicherte Karte, auf der der Roboter gerade fährt). Forum mik 144995/44:
+     * beim Reinigen erscheint eine ältere Karte.
+     */
+    public static function kartenKennung(array $roh): string
+    {
+        $j = (array)($roh['json'] ?? []);
+        $wert = fn ($k) => array_key_exists($k, $j) ? (is_scalar($j[$k]) ? (string)$j[$k] : json_encode($j[$k])) : '–';
+        return 'Kartennummer ' . (isset($roh['nummer']) ? (int)$roh['nummer'] : '–') . ', Rahmen ' . (isset($roh['rahmenNr']) ? (int)$roh['rahmenNr'] : '–')
+            . ', saveMapId ' . $wert('saveMapId') . ', curid ' . $wert('curid');
     }
 
     /** Debug zum Zuschnitt an den Raumumrissen (walls_info) — ob die Karte sie trägt und was abgeschnitten wurde. */

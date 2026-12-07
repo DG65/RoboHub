@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.67.1' => [
+            '• Dreame: debug "Karte"/"Live-Karte" and the map object info show which map a frame belongs to (map number, saveMapId, curid) – to find out why another map appears during cleaning.',
+        ],
         '0.67.0' => [
             '• Dreame: the map is cut at the room outlines like in the Dreamehome app – e.g. the area the robot saw through a patio door no longer appears (only if the map carries room outlines; debug "Karte"/"Live-Karte" shows "Raumumrisse").',
         ],
