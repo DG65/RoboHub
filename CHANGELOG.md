@@ -2,6 +2,13 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.66.1 (07.12.2026)
+
+- **Roborock: ungefragte Meldungen im Debug** (Forum alsk1 144636/237: Zustand kommt sofort, entnommener Tank erst beim
+  nächsten Abruf) — `pushLesenThema` schreibt jede Meldung außer Antworten (dps 102) als Klartext-JSON ins Debug „Echtzeit“
+  des Kontos und benennt Nummern außerhalb von `PUSH_FELDER` („nicht ausgewertet: 128“). Ziel: herausfinden, ob 128
+  (python-roborock ADDITIONAL_PROPS, Inhalt unbeschrieben) beim Herausnehmen eines Tanks kommt; dann sofort nachfragen.
+
 ## 0.66.0 (06.12.2026)
 
 - **Karte drehen** (Forum alsk1 144636/236: ein Roborock legt seine Karte hochkant an, die App dreht nur die Ansicht) —

@@ -905,6 +905,20 @@ check('fünf weitere Abrufe: keine neue Anmeldung beim Server (vorher je Abruf e
 $push = RoboHubRoborock::rahmenBauen(json_encode(['t' => time(), 'dps' => ['121' => 5, '122' => 77]]), 'key123key123key1', 9, 9, time(), 102);
 mqttVomServer($rk, RoboHubMqtt::publish('rr/m/o/user123/19648f94/abc123', $push));
 check('Push: Akku 77 und Zustand 5 (reinigt) sofort übernommen', variable(4100, 'Akku')['value'] === 77 && variable(4100, 'Zustand')['value'] === RoboHubModell::ZUSTAND_REINIGT);
+// 0.66.1 (Forum alsk1 144636/237): ungefragte Meldungen im Klartext ins Debug, unbekannte Nummern (z. B. 128) benannt.
+$pushTreiber = new RoboHubRoborock();
+$pushDebug = [];
+$pushTreiber->debug = function (string $thema, string $text) use (&$pushDebug): void { $pushDebug[] = $thema . ': ' . $text; };
+$push128 = RoboHubRoborock::rahmenBauen(json_encode(['t' => time(), 'dps' => ['128' => '{"dss":1}', '121' => 8]]), 'key123key123key1', 9, 9, time(), 102);
+$pushDelta = $pushTreiber->pushLesenThema('rr/m/o/user123/19648f94/abc123', $push128, [], json_decode($rk->ReadAttributeString('Geraete'), true));
+check('Push 128: Inhalt im Debug, als nicht ausgewertet benannt, 121 weiter übernommen', $pushDebug === ['Echtzeit: Meldung abc123: {"128":"{\"dss\":1}","121":8} — nicht ausgewertet: 128']
+    && ($pushDelta['abc123']['state'] ?? null) === 8, json_encode($pushDebug, JSON_UNESCAPED_UNICODE));
+$pushDebug = [];
+$pushTreiber->pushLesenThema('rr/m/o/user123/19648f94/abc123', $push, [], json_decode($rk->ReadAttributeString('Geraete'), true));
+check('… bekannte Meldung ohne Zusatz „nicht ausgewertet“', $pushDebug === ['Echtzeit: Meldung abc123: {"121":5,"122":77}'], json_encode($pushDebug, JSON_UNESCAPED_UNICODE));
+$pushDebug = [];
+$pushTreiber->pushLesenThema('rr/m/o/user123/19648f94/abc123', RoboHubRoborock::rahmenBauen(json_encode(['t' => time(), 'dps' => ['102' => '{"id":1,"result":["ok"]}']]), 'key123key123key1', 9, 9, time(), 102), [], json_decode($rk->ReadAttributeString('Geraete'), true));
+check('… Antworten auf Anfragen (102) nicht doppelt im Debug', $pushDebug === []);
 check('Push mit falschem Schlüssel/fremdem Gerät übergangen', (new RoboHubRoborock())->pushLesenThema('rr/m/o/user123/19648f94/fremd', $push, [], json_decode($rk->ReadAttributeString('Geraete'), true)) === []);
 
 // 0.57.0: Q7-Live-Karte per Push (python-roborock subscribe_map_pushes / update_from_push): ungefragte Kartenteile

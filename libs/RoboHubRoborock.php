@@ -1185,6 +1185,16 @@ PEM;
             if (!is_array($dps)) {
                 continue;
             }
+            // Ungefragte Meldungen im Klartext ins Debug (Forum alsk1 144636/237): Was schickt der Roboter von sich aus,
+            // z. B. 128 „ADDITIONAL_PROPS" (python-roborock, Inhalt unbeschrieben) beim Herausnehmen eines Tanks?
+            // Antworten auf Anfragen (102) nicht — die stehen schon beim jeweiligen Abruf.
+            $ungefragt = array_diff_key($dps, ['102' => true]);
+            if ($ungefragt !== []) {
+                $fremd = array_diff_key($ungefragt, array_flip(array_map('strval', array_keys(self::PUSH_FELDER))));
+                $text = json_encode($ungefragt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                $this->dbg('Echtzeit', 'Meldung ' . $duid . ': ' . (strlen((string)$text) > 1000 ? substr((string)$text, 0, 1000) . ' …' : $text)
+                    . ($fremd !== [] ? ' — nicht ausgewertet: ' . implode(', ', array_keys($fremd)) : ''));
+            }
             foreach (self::PUSH_FELDER as $nr => $feld) {
                 if (isset($dps[(string)$nr]) && is_numeric($dps[(string)$nr])) {
                     $delta[$feld] = (int)$dps[(string)$nr];

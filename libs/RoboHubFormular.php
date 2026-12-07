@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.66.1' => [
+            '• Roborock: messages the robot sends by itself now appear readable in the debug of the account (topic "Echtzeit"), including numbers RoboHub does not evaluate yet – to find out whether e.g. removing a tank is reported immediately.',
+        ],
         '0.66.0' => [
             '• Map can be rotated (0°, 90° clockwise, 180°, 90° counter-clockwise) – only the display: tile, media object "Map", "Position X/Y" and area cleaning follow the rotated map; rooms and the map in the robot stay unchanged.',
         ],
