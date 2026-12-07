@@ -845,6 +845,35 @@ check('Station 0/0 = unbekannt → keine Markierung', $kb3['station'] === null);
 $rahmen = RoboHubKartenbild::sauger(['json' => ['seg_inf' => ['3' => []], 'fsm' => 1], 'breite' => 2, 'hoehe' => 1, 'raster' => 50, 'links' => 0, 'oben' => 0, 'station' => [0, 0], 'pixel' => chr(3 << 2) . chr(63 << 2)], [3 => 'Flur']);
 $pr = pngLesen($rahmen['bild']);
 check('Rahmenkarte (fsm=1): Raum = Bits 2–7, 63 = Wand', $rahmen['kodierung'] === 'rahmen' && $pr && $pr['zeilen'][0][0] >= 3 && end($pr['zeilen'][0]) === 1);
+// Raumumrisse (Dreame walls_info, mik PN 144995/42): Raum 3 = Spalten 0–5, dazu ein Ausläufer (Spalten 6–9, Datenzeilen 0–1)
+// durch die Terrassentür; Wand direkt am Raum (Spalte 6, Zeile 4) und eine ferne Wand (Spalte 9, Zeile 5).
+$umrissPixel = '';
+for ($zeile = 0; $zeile < 6; $zeile++) {
+    for ($x = 0; $x < 10; $x++) {
+        $umrissPixel .= chr($x <= 5 ? 3 : ($zeile <= 1 ? 3 : (($zeile === 4 && $x === 6) || ($zeile === 5 && $x === 9) ? 0x80 : 0)));
+    }
+}
+$umrissRoh = ['breite' => 10, 'hoehe' => 6, 'raster' => 50, 'links' => 0, 'oben' => 0, 'station' => [0, 0], 'pixel' => $umrissPixel];
+$umrissWaende = [['beg_pt_x' => 0, 'beg_pt_y' => 0], ['beg_pt_x' => 300, 'beg_pt_y' => 0], ['_beg_pt_x' => 300, 'beg_pt_x' => 999, 'beg_pt_y' => 300], ['beg_pt_x' => 0, 'beg_pt_y' => 300]];
+$ohneUmriss = RoboHubKartenbild::sauger($umrissRoh + ['json' => ['seg_inf' => ['3' => []]]], [3 => 'Esszimmer']);
+$mitUmriss = RoboHubKartenbild::sauger($umrissRoh + ['json' => ['seg_inf' => ['3' => []], 'walls_info' => ['storeys' => [['rooms' => [['room_id' => 3, 'walls' => $umrissWaende]]]]]]], [3 => 'Esszimmer']);
+check('ohne walls_info bleibt der Ausläufer (Bild 10 Punkte breit) und es gibt keinen Zuschnitt', $ohneUmriss['format'] === round(10 / 6, 3) && !isset($ohneUmriss['zuschnitt']));
+check('walls_info: Raumpunkte außerhalb des Umrisses und ferne Wand abgeschnitten, Wand am Raum bleibt (7 breit)',
+    $mitUmriss['format'] === round(7 / 6, 3) && $mitUmriss['zuschnitt'] === ['umrisse' => 1, 'genutzt' => 1, 'entfernt' => 9], json_encode($mitUmriss['zuschnitt'] ?? null) . ' ' . $mitUmriss['format']);
+$listenWaende = [[0, 9, 9, 9, 9, 0, 1, 0, 0, 9, 9], [0, 300, 0, 0, 0, 0, 1], [0, 300, 300, 0, 0, 0, 1], [0, 0, 300, 0, 0, 0, 1]];
+check('walls_info als Text, verschachtelt, Kurzform r/i/w und Wände als Liste (verschobener Punkt 7–8 gilt)',
+    RoboHubKartenbild::raumUmrisse(['walls_info' => json_encode(['walls_info' => ['storeys' => [['r' => [['i' => 3, 'w' => $listenWaende]]]]]])])
+    === [3 => [[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]]]);
+$liveUmriss = RoboHubKartenbild::sauger($umrissRoh + ['json' => []], [3 => 'Esszimmer'], true, [], false, RoboHubKartenbild::raumUmrisse(['walls_info' => ['storeys' => [['rooms' => [['room_id' => 3, 'walls' => $umrissWaende]]]]]]));
+check('Live-Rahmen ohne walls_info nimmt die Umrisse der gespeicherten Karte', $liveUmriss['format'] === round(7 / 6, 3));
+$meterUmriss = RoboHubKartenbild::sauger($umrissRoh + ['json' => ['seg_inf' => ['3' => []]]], [3 => 'Esszimmer'], false, [], false, [3 => [[0, 0], [0.3, 0], [0.3, 0.3], [0, 0.3]]]);
+check('Umriss passt nicht zum Raum (falsche Einheit) → nicht genutzt, nichts abgeschnitten',
+    $meterUmriss['format'] === round(10 / 6, 3) && $meterUmriss['zuschnitt'] === ['umrisse' => 1, 'genutzt' => 0, 'entfernt' => 0]);
+$zweiRaeume = $umrissRoh;
+$zweiRaeume['pixel'][8] = chr(5);   // Datenzeile 0, Spalte 8: Raum 5 ohne Umriss
+$teilUmriss = RoboHubKartenbild::sauger($zweiRaeume + ['json' => ['seg_inf' => ['3' => [], '5' => []]]], [3 => 'Esszimmer', 5 => 'Bad'], false, [], false, [3 => [[0, 0], [300, 0], [300, 300], [0, 300]]]);
+check('Raum ohne Umriss bleibt ganz, Wände ohne Raum bleiben dann ebenfalls', $teilUmriss['zuschnitt'] === ['umrisse' => 1, 'genutzt' => 1, 'entfernt' => 7] && $teilUmriss['format'] === round(10 / 6, 3),
+    json_encode($teilUmriss['zuschnitt'] ?? null) . ' ' . $teilUmriss['format']);
 check('leere Karte → kein Bild', RoboHubKartenbild::sauger(['json' => [], 'breite' => 3, 'hoehe' => 3, 'pixel' => str_repeat("\0", 9)], [])['bild'] === '');
 check('zu kurze Bilddaten → kein Bild statt Absturz', RoboHubKartenbild::sauger(['json' => [], 'breite' => 30, 'hoehe' => 30, 'pixel' => 'abc'], [])['bild'] === '');
 
@@ -1813,6 +1842,22 @@ $t = $geraet->RaeumeLaden();
 check('(gespeicherte Karte mit Bild wurde geladen)', strpos($t, '✅') === 0, $t);
 FakeCloud::$karte = $klar;
 check('Räume laden während der Live-Karte überschreibt sie nicht', isset(kachelJson($geraet->GetVisualizationTile())['karte']['weg']));
+// Raumumrisse der gespeicherten Karte reisen mit zur Live-Karte (Live-Rahmen ohne walls_info, mik PN 144995/42).
+$umrissWi = ['storeys' => [['rooms' => [
+    ['room_id' => 3, 'walls' => [['beg_pt_x' => 50, 'beg_pt_y' => 0], ['beg_pt_x' => 150, 'beg_pt_y' => 0], ['beg_pt_x' => 150, 'beg_pt_y' => 100], ['beg_pt_x' => 50, 'beg_pt_y' => 100]]],
+    ['room_id' => 5, 'walls' => [['beg_pt_x' => 150, 'beg_pt_y' => 0], ['beg_pt_x' => 250, 'beg_pt_y' => 0], ['beg_pt_x' => 250, 'beg_pt_y' => 150], ['beg_pt_x' => 150, 'beg_pt_y' => 150]]],
+]]]];
+FakeCloud::$karte = strtr(base64_encode(gzcompress($kopfB . $pix . json_encode(['seg_inf' => $segsB, 'walls_info' => $umrissWi]))), '+/', '-_');
+$geraet->RaeumeLaden();
+FakeCloud::$karte = $klar;
+check('gespeicherte Karte mit walls_info: Umrisse im Roboter gemerkt', array_keys(json_decode($geraet->ReadAttributeString('KartenUmrisse'), true) ?: []) === [3, 5], $geraet->ReadAttributeString('KartenUmrisse'));
+$umrissAntwort = $geraet->LiveKarteLaden();
+$umrissPng = pngLesen((string)(json_decode($geraet->ReadAttributeString('Karte'), true)['bild'] ?? ''));
+$uf = $umrissPng ? intdiv($umrissPng['b'], 4) : 0;
+// Bild 4×4: Zeile 0 = Wände, Zeile 1 = oberste Raumzeile (Datenzeile 2); Raum 3 links (Spalten 0–1) liegt dort außerhalb seines Umrisses.
+check('Live-Karte ohne walls_info schneidet mit den gemerkten Umrissen zu (Raum 3 oben weg, Raum 5 bleibt)',
+    $umrissPng && $umrissPng['zeilen'][1 * $uf][0] === 0 && $umrissPng['zeilen'][2 * $uf][0] >= 3 && $umrissPng['zeilen'][1 * $uf][2 * $uf] >= 3, $umrissAntwort);
+$geraet->WriteAttributeString('KartenUmrisse', '{}');
 // Echtzeit-Rahmen 6.1 bewegt den Roboter (x 25 mm → linke Spalte, y 125 mm → zweite Zeile von oben).
 $pKopf2 = pack('v', 1) . pack('v', 8) . chr(80) . pack('v', 25) . pack('v', 125) . pack('v', 180) . str_repeat("\0", 16);
 mqttVomServer($konto, RoboHubMqttTest::publish($topic, json_encode(['did' => '-112663880', 'data' => ['method' => 'properties_changed', 'params' => [['siid' => 6, 'piid' => 1, 'value' => strtr(base64_encode(gzcompress($pKopf2 . '{}')), '+/', '-_')]]]]), 0, 0));

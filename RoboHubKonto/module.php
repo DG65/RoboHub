@@ -622,7 +622,7 @@ class RoboHubKonto extends IPSModule
                     ? $treiber->raumEinstellungenAusObjekt($buendel, $geraet, (string)($anfrage['Name'] ?? '')) : [];
             }
             if ($aktion === 'livekarte') {
-                return $this->treiber()->liveKarte($buendel, $geraet + ['raeume' => (array)($anfrage['Raeume'] ?? [])]);
+                return $this->treiber()->liveKarte($buendel, $geraet + ['raeume' => (array)($anfrage['Raeume'] ?? []), 'umrisse' => (array)($anfrage['Umrisse'] ?? [])]);
             }
             if ($aktion === 'zuruecksetzen') {
                 return $this->treiber()->zuruecksetzen($buendel, $geraet, (string)($anfrage['Teil'] ?? ''));

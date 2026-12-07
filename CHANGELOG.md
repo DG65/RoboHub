@@ -2,6 +2,17 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.0 (07.12.2026)
+
+- **Dreame: Zuschnitt an den Raumumrissen** (PN mik 144995/42, Aqua 20: die App schneidet ab, was der Roboter durch die
+  Terrassentür gesehen hat, RoboHub zeigte es in Esszimmer-Farbe) — `RoboHubKartenbild::raumUmrisse()` liest
+  `walls_info.storeys[0].rooms[].walls` (Tasshack map.py, MIT; Wandanfangspunkte als Vieleck in Karten-mm), `sauger()`
+  entfernt Raumpunkte außerhalb ihres Umrisses. Schutz: ein Umriss gilt nur, wenn ≥ 60 % seiner Raumpunkte darin liegen.
+  Haben alle Räume im Bild einen gültigen Umriss, fallen auch Wand-/Bodenpunkte ohne Raum weg, die mehr als zwei Punkte
+  von jedem Raum entfernt sind. Live-Rahmen ohne `walls_info` nutzen die Umrisse der gespeicherten Karte (Attribut
+  `KartenUmrisse`, Anfrage `Umrisse`). Debug „Karte“/„Live-Karte“: „Raumumrisse: … n Punkte abgeschnitten“.
+  Annahme, nicht belegt: dass die App genau so beschneidet — Live-Nachweis an mik offen.
+
 ## 0.66.1 (07.12.2026)
 
 - **Roborock: ungefragte Meldungen im Debug** (Forum alsk1 144636/237: Zustand kommt sofort, entnommener Tank erst beim

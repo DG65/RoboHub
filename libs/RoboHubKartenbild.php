@@ -75,7 +75,7 @@ final class RoboHubKartenbild
      * $teppich: Teppichflächen aus $roh['teppich'] (Maske „\1" je Punkt, gleicher Aufbau wie 'pixel')
      * gemustert zeigen — bisher liefert nur Roborock die Maske.
      */
-    public static function sauger(array $roh, array $raeume, bool $live = false, array $versteckt = [], bool $teppich = false): array
+    public static function sauger(array $roh, array $raeume, bool $live = false, array $versteckt = [], bool $teppich = false, array $umrisse = []): array
     {
         $leer = ['bild' => '', 'marken' => [], 'station' => null, 'format' => 1.0, 'kodierung' => ''];
         $b = (int)($roh['breite'] ?? 0);
@@ -106,10 +106,12 @@ final class RoboHubKartenbild
             $teppichMaske = '';
         }
         $aufTeppich = [];
+        $segTabelle = [];
         foreach (array_keys($zaehler) as $wert) {
             $k = self::klassifiziere($kodierung, $wert);
             $seg = self::raumVonPunkt($kodierung, $wert);
             $tabelle[$wert] = ($seg !== null && isset($verstecktMenge[$seg])) ? self::AUSSEN : $k;
+            $segTabelle[$wert] = $seg;
         }
         for ($y = 0; $y < $h; $y++) {
             $zeile = $h - 1 - $y;                       // gespiegelt: oben im Bild = größtes y
@@ -131,6 +133,29 @@ final class RoboHubKartenbild
         }
         if ($maxX < 0) {
             return $leer;
+        }
+        // Raumumrisse (Dreame „walls_info“): Flächen eines Raums außerhalb seines Umrisses
+        // schneidet die App ab (z. B. was der Roboter durch die Terrassentür gesehen hat).
+        $umrissInfo = null;
+        $eigene = self::raumUmrisse((array)($roh['json'] ?? []));
+        $umrisse = $eigene !== [] ? $eigene : $umrisse;
+        if ($umrisse !== [] && (int)($roh['raster'] ?? 0) > 0) {
+            $umrissInfo = self::umrissZuschnitt($roh, $umrisse, $klasse, $segTabelle, $pixel, $b, $h);
+            if ($umrissInfo['entfernt'] > 0) {
+                $minX = $b;
+                $minY = $h;
+                $maxX = -1;
+                $maxY = -1;
+                foreach ($klasse as $y => $zeileK) {
+                    $minY = min($minY, $y);
+                    $maxY = max($maxY, $y);
+                    $minX = min($minX, min(array_keys($zeileK)));
+                    $maxX = max($maxX, max(array_keys($zeileK)));
+                }
+                if ($maxX < 0) {
+                    return $leer;
+                }
+            }
         }
         $w = $maxX - $minX + 1;
         $hh = $maxY - $minY + 1;
@@ -225,6 +250,9 @@ final class RoboHubKartenbild
             'geometrie' => $geometrie,
             'kodierung' => $kodierung,
         ];
+        if ($umrissInfo !== null) {
+            $ergebnis['zuschnitt'] = $umrissInfo;
+        }
         // Nur in einer Live-Karte sind Roboterposition und Weg aktuell; die
         // gespeicherte Karte trägt den Stand von irgendwann.
         if ($live && $geometrie !== null) {
@@ -433,6 +461,160 @@ final class RoboHubKartenbild
      * Für das Ausblenden deaktivierter Räume — sonst bleiben deren Ränder stehen (Forum power1625
      * 144636/66). null = Punkt gehört zu keinem Raum (reine Wand, Boden, außen, Live-Rahmen-Wand).
      */
+    /**
+     * Raumumrisse aus dem Kartenfeld „walls_info“ (Tasshack map.py, MIT: storeys[0].rooms[].walls, je Wand
+     * Anfangspunkt beg_pt_x/y bzw. als Liste [Typ, x0, y0, x1, y1, nx, ny, (x0', y0', x1', y1')]; die verschobene
+     * Fassung „_beg_pt“/Index 7–8 gilt vor der ursprünglichen). Rückgabe [Raum-ID => [[x, y], …]] in Karten-mm.
+     */
+    public static function raumUmrisse(array $json): array
+    {
+        $info = $json['walls_info'] ?? null;
+        if (is_string($info)) {
+            $info = json_decode($info, true);
+        }
+        if (is_array($info) && isset($info['walls_info'])) {
+            $info = is_string($info['walls_info']) ? json_decode($info['walls_info'], true) : $info['walls_info'];
+        }
+        $stockwerk = is_array($info) ? ($info['storeys'][0] ?? null) : null;
+        if (!is_array($stockwerk)) {
+            return [];
+        }
+        $umrisse = [];
+        foreach ((array)($stockwerk['rooms'] ?? $stockwerk['r'] ?? []) as $raum) {
+            if (!is_array($raum)) {
+                continue;
+            }
+            $id = (int)($raum['room_id'] ?? $raum['i'] ?? 0);
+            $punkte = [];
+            foreach ((array)($raum['walls'] ?? $raum['w'] ?? []) as $wand) {
+                if (!is_array($wand)) {
+                    continue;
+                }
+                if (array_is_list($wand)) {
+                    $x = count($wand) > 8 ? ($wand[7] ?? null) : ($wand[1] ?? null);
+                    $y = count($wand) > 8 ? ($wand[8] ?? null) : ($wand[2] ?? null);
+                } else {
+                    $x = $wand['_beg_pt_x'] ?? $wand['beg_pt_x'] ?? null;
+                    $y = $wand['_beg_pt_y'] ?? $wand['beg_pt_y'] ?? null;
+                }
+                if (is_numeric($x) && is_numeric($y)) {
+                    $punkte[] = [(float)$x, (float)$y];
+                }
+            }
+            if ($id > 0 && count($punkte) >= 3) {
+                $umrisse[$id] = $punkte;
+            }
+        }
+        return $umrisse;
+    }
+
+    /**
+     * Raumpunkte außerhalb ihres Umrisses entfernen. Ein Umriss gilt nur, wenn mindestens 60 % der Punkte
+     * seines Raums darin liegen (schützt vor falscher Einheit/Lage). Haben alle Räume im Bild einen gültigen
+     * Umriss, verschwinden auch Wand-/Bodenpunkte ohne Raum, die mehr als zwei Punkte von jedem Raum entfernt sind.
+     */
+    private static function umrissZuschnitt(array $roh, array $umrisse, array &$klasse, array $segTabelle, string $pixel, int $b, int $h): array
+    {
+        $raster = (float)$roh['raster'];
+        $links = (float)$roh['links'];
+        $oben = (float)$roh['oben'];
+        $spannen = [];   // [Raum][Datenzeile] => [[x von, x bis], …] in Bildpunkten
+        $innen = function (int $seg, int $zeile, int $x) use (&$spannen, $umrisse, $raster, $links, $oben): bool {
+            if (!isset($spannen[$seg][$zeile])) {
+                $wy = $oben + ($zeile + 0.5) * $raster;
+                $pk = $umrisse[$seg];
+                $n = count($pk);
+                $xs = [];
+                for ($i = 0, $j = $n - 1; $i < $n; $j = $i++) {
+                    [$xi, $yi] = $pk[$i];
+                    [$xj, $yj] = $pk[$j];
+                    if (($yi > $wy) !== ($yj > $wy)) {
+                        $xs[] = $xi + ($wy - $yi) * ($xj - $xi) / ($yj - $yi);
+                    }
+                }
+                sort($xs);
+                $liste = [];
+                for ($i = 0; $i + 1 < count($xs); $i += 2) {
+                    $liste[] = [(int)ceil(($xs[$i] - $links) / $raster - 0.5), (int)floor(($xs[$i + 1] - $links) / $raster - 0.5)];
+                }
+                $spannen[$seg][$zeile] = $liste;
+            }
+            foreach ($spannen[$seg][$zeile] as [$von, $bis]) {
+                if ($x >= $von && $x <= $bis) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        $gesamt = [];
+        $drin = [];
+        $aussen = [];
+        $ohneRaum = [];
+        foreach ($klasse as $y => $zeileK) {
+            $zeile = $h - 1 - $y;
+            foreach ($zeileK as $x => $k) {
+                $seg = $segTabelle[ord($pixel[$zeile * $b + $x])] ?? null;
+                if ($seg === null) {
+                    $ohneRaum[] = [$y, $x];
+                    continue;
+                }
+                $gesamt[$seg] = ($gesamt[$seg] ?? 0) + 1;
+                if (!isset($umrisse[$seg])) {
+                    continue;
+                }
+                if ($innen($seg, $zeile, $x)) {
+                    $drin[$seg] = ($drin[$seg] ?? 0) + 1;
+                } else {
+                    $aussen[$seg][] = [$y, $x];
+                }
+            }
+        }
+        $gueltig = [];
+        foreach ($gesamt as $seg => $n) {
+            if (isset($umrisse[$seg]) && ($drin[$seg] ?? 0) >= 0.6 * $n) {
+                $gueltig[$seg] = true;
+            }
+        }
+        $entfernt = 0;
+        foreach (array_keys($gueltig) as $seg) {
+            foreach ($aussen[$seg] ?? [] as [$y, $x]) {
+                unset($klasse[$y][$x]);
+                $entfernt++;
+            }
+        }
+        $alle = $gesamt !== [] && count($gueltig) === count($gesamt);
+        if ($alle && $entfernt > 0) {
+            $weg = [];
+            foreach ($ohneRaum as [$y, $x]) {
+                $nah = false;
+                for ($dy = -2; $dy <= 2 && !$nah; $dy++) {
+                    for ($dx = -2; $dx <= 2; $dx++) {
+                        if (isset($klasse[$y + $dy][$x + $dx])) {
+                            $s = $segTabelle[ord($pixel[($h - 1 - $y - $dy) * $b + $x + $dx])] ?? null;
+                            if ($s !== null) {
+                                $nah = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!$nah) {
+                    $weg[] = [$y, $x];
+                }
+            }
+            foreach ($weg as [$y, $x]) {
+                unset($klasse[$y][$x]);
+                $entfernt++;
+            }
+        }
+        foreach ($klasse as $y => $zeileK) {
+            if ($zeileK === []) {
+                unset($klasse[$y]);
+            }
+        }
+        return ['umrisse' => count($umrisse), 'genutzt' => count($gueltig), 'entfernt' => $entfernt];
+    }
+
     private static function raumVonPunkt(string $kodierung, int $p): ?int
     {
         if ($p === 0) {

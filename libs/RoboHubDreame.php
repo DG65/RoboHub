@@ -1826,6 +1826,9 @@ PEM;
         $versteckt = self::versteckteRaeume($roh['json'] ?? []);
         $raeume = self::raeumeAusSegmenten((array)($roh['json']['seg_inf'] ?? []), RoboHubKartenbild::raeumeImBild($roh), $versteckt);
         $bild = RoboHubKartenbild::sauger($roh, $raeume, false, $versteckt);
+        // Raumumrisse merkt sich der Roboter für die Live-Karte (Live-Rahmen tragen sie womöglich nicht).
+        $bild['umrisse'] = RoboHubKartenbild::raumUmrisse((array)($roh['json'] ?? []));
+        $this->umrissDebug('Karte', $roh, $bild);
         // Raum-Einstellungen mit dem Stand der App stehen im Kartenobjekt hinter 6.3 (ioBroker
         // mapController _loadCleansetFromObject); die Karte selbst trägt keine.
         $info = 'Kartendatei ' . json_encode($aufbau) . ' | ';
@@ -2329,11 +2332,21 @@ PEM;
                 $raeume[(int)$id] = (string)$name;
             }
         }
-        $bild = RoboHubKartenbild::sauger($roh, $raeume, true, $versteckt);
+        $bild = RoboHubKartenbild::sauger($roh, $raeume, true, $versteckt, false, (array)($geraet['umrisse'] ?? []));
+        $this->umrissDebug('Live-Karte', $roh, $bild);
         $bild += self::raumEinstellungenAus($roh['json'], $this->hatMoppAnhebung((array)($geraet['stand'] ?? [])));
         $this->dbg('Live-Karte', $roh['breite'] . '×' . $roh['hoehe'] . ', Kodierung „' . $bild['kodierung'] . '", Weg ' . count($bild['weg'] ?? []) . ' Stücke, Roboter ' . json_encode($bild['roboter'] ?? null));
         unset($bild['kodierung']);
         return ['raeume' => $raeume] + $bild + ['hindernisse' => self::hindernisseAus((array)($roh['json'] ?? []))];
+    }
+
+    /** Debug zum Zuschnitt an den Raumumrissen (walls_info) — ob die Karte sie trägt und was abgeschnitten wurde. */
+    private function umrissDebug(string $thema, array $roh, array &$bild): void
+    {
+        $z = $bild['zuschnitt'] ?? null;
+        unset($bild['zuschnitt']);
+        $this->dbg($thema, 'Raumumrisse: ' . (isset($roh['json']['walls_info']) ? 'walls_info vorhanden' : 'kein walls_info')
+            . (is_array($z) ? ', ' . $z['umrisse'] . ' Umrisse, ' . $z['genutzt'] . ' genutzt, ' . $z['entfernt'] . ' Punkte abgeschnitten' : ', nichts abgeschnitten'));
     }
 
     /** Anzeigenamen der Hindernisarten (Tasshack types.py ObstacleType, MIT). */

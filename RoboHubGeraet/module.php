@@ -58,6 +58,7 @@ class RoboHubGeraet extends IPSModule
         $this->RegisterAttributeString('WebSchluessel', '');
 
         $this->RegisterAttributeString('Raeume', '{}');
+        $this->RegisterAttributeString('KartenUmrisse', '{}');   // Dreame-Raumumrisse der gespeicherten Karte (Zuschnitt der Live-Karte)
         $this->RegisterAttributeString('Programme', '{}');   // App-Routinen (ID => Name), bisher nur Roborock
         // Kartenbild für Kachel/Seite: {"bild": data-URI, "marken": [...], "station": {...}|null, "format": b/h}.
         $this->RegisterAttributeString('Karte', '{}');
@@ -1672,7 +1673,8 @@ class RoboHubGeraet extends IPSModule
             return RoboHubText::t('ℹ️ The robot sends its live map by itself right now (last %s) — no request needed.', date('H:i:s', $push));
         }
         $antwort = $this->frageKonto(['Aktion' => 'livekarte', 'Geraet' => $this->ReadPropertyString('GeraetID'), 'Teppich' => $this->ReadPropertyBoolean('KarteTeppich'),
-            'Raeume' => json_decode((string)$this->ReadAttributeString('Raeume'), true) ?: []]);
+            'Raeume' => json_decode((string)$this->ReadAttributeString('Raeume'), true) ?: [],
+            'Umrisse' => json_decode((string)$this->ReadAttributeString('KartenUmrisse'), true) ?: []]);
         if (!$antwort['ok']) {
             $this->SendDebug('Live-Karte', (string)$antwort['fehler'], 0);
             return '⛔ ' . $antwort['fehler'];
@@ -1792,6 +1794,9 @@ class RoboHubGeraet extends IPSModule
         }
         if (isset($daten['programme']) && is_array($daten['programme'])) {
             $this->programmeUebernehmen($daten['programme']);
+        }
+        if (isset($daten['umrisse']) && is_array($daten['umrisse'])) {
+            $this->WriteAttributeString('KartenUmrisse', (string)json_encode($daten['umrisse']));
         }
         $raeume = [];
         foreach ((array)($daten['raeume'] ?? []) as $id => $name) {

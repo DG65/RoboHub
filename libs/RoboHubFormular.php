@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.67.0' => [
+            '• Dreame: the map is cut at the room outlines like in the Dreamehome app – e.g. the area the robot saw through a patio door no longer appears (only if the map carries room outlines; debug "Karte"/"Live-Karte" shows "Raumumrisse").',
+        ],
         '0.66.1' => [
             '• Roborock: messages the robot sends by itself now appear readable in the debug of the account (topic "Echtzeit"), including numbers RoboHub does not evaluate yet – to find out whether e.g. removing a tank is reported immediately.',
         ],
