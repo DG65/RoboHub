@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.67.6' => [
+            '• Fix: "Load rooms" (ROBO_RaeumeLaden) now names rooms without an own name in the language of Symcon (e.g. "Kitchen" instead of the internal room type) – like the tile and the variable already did.',
+        ],
         '0.67.5' => [
             '• Internal: the robot instance and the Dreame driver are split into smaller parts (map, tile, form, messages, schedules, camera) – easier to maintain, no change in behaviour.',
         ],

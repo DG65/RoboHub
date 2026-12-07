@@ -2,6 +2,12 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.6 (07.12.2026)
+
+- **Fix: Rückgabetext von `ROBO_RaeumeLaden` übersetzt Raumtypen** — die Namensliste ging ohne `RoboHubText::raum()` in den Text, Räume ohne
+  eigenen Namen erschienen englisch („Hallway, Living room, Kitchen …“, live an Barny nach dem 0.67.5-Update gesehen). Kachel und Variable
+  waren schon richtig. Prüfstand prüft „Küche“ statt „Kitchen“, Gegenprobe gefangen.
+
 ## 0.67.5 (07.12.2026)
 
 - **Aufteilung in Teile (Traits)**, reines Verschieben — jede Zeile genau einmal erhalten (Zeilenabgleich), Konstanten bleiben in

@@ -1464,7 +1464,7 @@ class RoboHubGeraet extends IPSModule
         }
         $this->raumEinstellungenVariable();
         $this->kachelAktualisieren();
-        return RoboHubText::t('✅ %s rooms/zones: %s.', count($raeume), implode(', ', $raeume));
+        return RoboHubText::t('✅ %s rooms/zones: %s.', count($raeume), implode(', ', array_map([RoboHubText::class, 'raum'], $raeume)));
     }
 
     /**

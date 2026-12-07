@@ -753,7 +753,7 @@ check('deaktivierter Raum wird nicht gezeichnet und nicht beschriftet', $verstec
 FakeCloud::$props['6.8'] = json_encode(['object_name' => 'ali_dreame/123/map']);
 FakeCloud::$karte = $klar;
 $t = $geraet->RaeumeLaden();
-check('Räume über Karte geladen', strpos($t, '✅ 3 Räume') === 0, $t);
+check('Räume über Karte geladen, Raumtypen in der Rückmeldung übersetzt (Küche statt Kitchen)', strpos($t, '✅ 3 Räume') === 0 && strpos($t, 'Küche') !== false && strpos($t, 'Kitchen') === false, $t);
 $raumVar = variable(2000, 'Raum');
 check('Variable „Raum reinigen" schaltbar mit 3 Optionen', $raumVar !== null && $raumVar['action'] === true && count(json_decode($raumVar['pres']['OPTIONS'], true)) === 3);
 FakeCloud::$anfragen = [];
