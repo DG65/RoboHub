@@ -68,6 +68,11 @@ while (time() < $schluss) {
         continue;
     }
     $puffer = (string)$erstes;
+    // Kurz lesen statt 5 s blockieren: während der Fahrt schickt der Nachbau dazwischen laufend seine Position
+    // (wie ein echter 900er). Sonst wartet jeder Abruf das ganze Posen-Fenster bis zum Verbindungsende ab.
+    stream_set_timeout($c, 0, 200000);
+    $abonniert = false;
+    $offen = [];
     $ende = microtime(true) + 5;
     $fertig = false;
     while (!$fertig && microtime(true) < $ende) {
@@ -107,6 +112,7 @@ while (time() < $schluss) {
                         fwrite($c, RoboHubMqtt::publish($thema, $inhalt));
                     }
                 }
+                $abonniert = !is_file($protokoll . '.nurfunk');
                 $log('abo');
             } elseif ($p['typ'] === RoboHubMqtt::PUBACK) {
                 $log('puback');
@@ -148,6 +154,9 @@ while (time() < $schluss) {
         $stueck = fread($c, 4096);
         if ($stueck === false || ($stueck === '' && feof($c))) {
             break;
+        }
+        if ($stueck === '' && $abonniert && $offen === [] && ($aktuellePhase ?? 'run') === 'run') {
+            fwrite($c, RoboHubMqtt::publish('$aws/things/3176C41234567890/shadow/update', '{"state":{"reported":{"pose":{"theta":90,"point":{"x":1200,"y":900}}}}}'));
         }
         $puffer .= $stueck;
     }

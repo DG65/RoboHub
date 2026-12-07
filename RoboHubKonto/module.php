@@ -1164,6 +1164,9 @@ class RoboHubKonto extends IPSModule
             $this->mqttSenden(RoboHubMqtt::publish($ziel, $r));
         }
         $ende = microtime(true) + $frist;
+        // Zusätzlich zur Uhr nach Runden begrenzt: jede Runde schläft 50 ms, in Symcon endet die Schleife also wie
+        // bisher nach $frist. Der Prüfstand schläft nicht (IPS_Sleep leer) und wartet so nicht 10 s je fehlender Antwort.
+        $runden = (int)ceil($frist * 1000 / 50);
         $angekommen = false;
         do {
             $stand = (int)$this->GetBuffer('PostfachZaehler');
@@ -1179,7 +1182,7 @@ class RoboHubKonto extends IPSModule
                 }
             }
             $gelesen = $stand;
-            if (microtime(true) >= $ende) {
+            if (--$runden < 0 || microtime(true) >= $ende) {
                 $this->dauerGesund($angekommen);
                 return;
             }
