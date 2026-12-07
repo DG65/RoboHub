@@ -156,7 +156,7 @@ final class RoboHubKartenbild
                 break;
             }
             $index[(int)$id] = count($palette);
-            $palette[] = self::RAUMFARBEN[$i % count(self::RAUMFARBEN)];
+            $palette[] = self::raumFarbe($i);
         }
 
         // Mindestens doppelt vergrößern: die Trennlinie ist ein Bildpunkt des
@@ -588,8 +588,13 @@ final class RoboHubKartenbild
         return $gesamt > 0 ? round(max(0.0, min(100.0, $wert / $gesamt * 100)), 1) : 50.0;
     }
 
+    public static function raumFarbe(int $index): array
+    {
+        return self::RAUMFARBEN[$index % count(self::RAUMFARBEN)];
+    }
+
     /** PNG mit Farbpalette (Typ 3, 8 Bit), Eintrag 0 durchsichtig. $zeilen = Rohzeilen mit Filterbyte. */
-    private static function png(int $breite, int $hoehe, array $palette, string $zeilen): string
+    public static function png(int $breite, int $hoehe, array $palette, string $zeilen): string
     {
         $plte = '';
         foreach ($palette as [$r, $g, $b]) {

@@ -164,7 +164,7 @@ var TEIL_ROT = 5, TEIL_GELB = 35;
 var BEFEHLE = [[1, 'play', '▶️', 'Start'], [2, 'pause', '⏸️', 'Pause'], [4, 'house', '🏠', 'Station'], [5, 'location-dot', '📍', 'Locate']];
 // Stationsaufgaben (0.52.0): nur, wenn der Treiber sie im Befehlsumfang meldet (heute Valetudo).
 var STATIONSBEFEHLE = [[6, 'trash-can', '🗑️', 'Empty dustbin'], [7, 'faucet', '🚿', 'Wash mop'], [8, 'sun', '☀️', 'Dry mop'], [9, 'circle-xmark', '✖️', 'Stop station task']];
-var daten = null, gewaehlt = [], alleTeile = false, rueck = '', bildFehlt = false, rueckfrage = '', detailsOffen = false;
+var daten = null, raumauswahl = null, gewaehlt = [], alleTeile = false, rueck = '', bildFehlt = false, rueckfrage = '', detailsOffen = false;
 // Karte groß: antippen vergrößert sie auf die ganze Kachel (Forum kronos 144636/101).
 var grossKarte = false;
 // Groß gezeigtes Hindernisfoto {id, art, zeit, bild, laedt, fehlt} oder null.
@@ -229,7 +229,10 @@ function senden(ident, wert, text) {
   if (!daten.eigen && typeof requestAction === 'function') { requestAction(ident, wert); return; }
   fetch(daten.hook + '?cmd=' + encodeURIComponent(ident) + '&wert=' + encodeURIComponent(wert) + '&key=' + encodeURIComponent(daten.key || ''))
     .then(function (r) { return r.json(); })
-    .then(function (j) { befehlLaeuft = false; rueck = j.text || (j.ok ? '📤 ' + T('sent') : '⛔ ' + T('rejected')); zeichnen(); })
+    .then(function (j) {
+      if (j.daten) { handleMessage(j.daten); return; }
+      befehlLaeuft = false; rueck = j.text || (j.ok ? '📤 ' + T('sent') : '⛔ ' + T('rejected')); zeichnen();
+    })
     .catch(function () { befehlLaeuft = false; rueck = '⛔ ' + T('No connection to Symcon'); zeichnen(); });
 }
 
@@ -300,7 +303,7 @@ function kurzZeichnen(d, z, symbol, akkuFarbe, bedienbar) {
   h += '<div class="akku"><div class="balken"><i style="width:' + (d.akku || 0) + '%;background:var(--' + akkuFarbe + ')"></i></div>'
     + '<b>' + (d.akku == null ? '–' : d.akku + ' %') + '</b><span>' + (d.laedt ? sym('bolt', '⚡') : sym('battery-full', '🔋')) + '</span></div>';
   if (d.fehler) { h += '<div class="hinweis" style="' + farbe('rot') + '">' + sym('triangle-exclamation', '⚠️') + ' ' + esc(d.fehler) + '</div>'; }
-  else if (!d.erreichbar) { h += '<div class="hinweis" style="' + farbe('grau') + '">' + sym('wifi-slash', '📡') + ' ' + T('Currently not reachable') + '</div>'; }
+  else if (!d.erreichbar) { h += '<div class="hinweis" style="' + farbe('grau') + '">' + sym('wifi-slash', '📡') + ' ' + T(d.erreichbar === null ? 'Reachability unknown' : 'Currently not reachable') + '</div>'; }
   // Räume mit Modus/Saugstufe und Start (Formular „Kurzansicht: Räume“, Forum mik 144995/28).
   if (d.kurzRaeume) { h += raeumeBlock(d, bedienbar, true).html; }
   if (bedienbar && d.kurzBefehle !== false) {
@@ -322,10 +325,28 @@ function kurzZeichnen(d, z, symbol, akkuFarbe, bedienbar) {
 // Räume als Knöpfe + Wahl + Start (volle Ansicht und – mit KurzRaeume – Kurzansicht, Forum mik 144995/28).
 function raeumeBlock(d, bedienbar, klein) {
   var r = '', startTeil = '', zr = klein || zeigt('raeume');
+  if (zr && (d.raumLadefehler || d.raumHinweis)) {
+    r += '<div class="hinweis" style="' + farbe(d.raumLadefehler ? 'gelb' : 'grau') + '">'
+      + esc(d.raumLadefehler || d.raumHinweis) + '</div>';
+  }
+  if (zr && bedienbar && d.raeumeNeuLaden) {
+    r += '<button class="chip" onclick="raeumeNeuLaden()"' + (befehlLaeuft ? ' disabled' : '') + '>' + esc(T('Reload rooms')) + '</button>';
+  }
   // Räume ausgeblendet: keine Knöpfe, aber in der Karte gewählte Räume lassen sich weiter starten.
   if (bedienbar && (d.raeume || []).length && (zr || gewaehlt.length)) {
-    r += '<div class="block">' + (zr && !klein ? '<p class="abschnitt">' + T(d.klasse === 'maeher' ? 'Mow zone' : 'Clean room') + '</p>' : '') + '<div class="chips">';
-    if (zr) { d.raeume.forEach(function (x) { r += '<button class="chip' + (gewaehlt.indexOf(x.id) >= 0 ? ' an' : '') + (laeuft(x.id) ? ' laeuft' : '') + '"' + (x.info ? ' title="' + esc(x.info) + '"' : '') + ' onclick="raumWaehlen(' + x.id + ')">' + (laeuft(x.id) ? sym('broom', '🧹') + ' ' : '') + esc(x.name) + '</button>'; }); }
+    r += '<div class="block">' + (zr && !klein ? '<p class="abschnitt">' + T(d.klasse === 'maeher' ? 'Mow zone' : 'Clean room') + '</p>' : '');
+    if (zr && d.raumLimit && d.raeume.length > d.raumLimit) {
+      r += '<div class="raumeinst">' + esc(T('Select up to %s rooms per cleaning job.', d.raumLimit)) + '</div>';
+    }
+    r += '<div class="chips">';
+    if (zr) {
+      d.raeume.forEach(function (x) {
+        var an = gewaehlt.indexOf(x.id) >= 0, gesperrt = !an && d.raumLimit && gewaehlt.length >= d.raumLimit;
+        r += '<button class="chip' + (an ? ' an' : '') + (laeuft(x.id) ? ' laeuft' : '') + '"' + (gesperrt ? ' disabled' : '')
+          + (x.info ? ' title="' + esc(x.info) + '"' : '') + ' onclick="raumWaehlen(' + Number(x.id) + ')">'
+          + (laeuft(x.id) ? sym('broom', '🧹') + ' ' : '') + esc(x.name) + '</button>';
+      });
+    }
     // Einstellungen der gewählten Räume (aus der App) unter den Knöpfen — nur solange Modus und Saugstufe
     // „wie eingestellt" sind (dann beschreibt die Zeile, was passiert), nie in der Kurzansicht (mik 144995/30).
     d.raeume.filter(function (x) { return !klein && startModus == -1 && startSaug == -1 && gewaehlt.indexOf(x.id) >= 0 && x.info; }).forEach(function (x) {
@@ -333,18 +354,16 @@ function raeumeBlock(d, bedienbar, klein) {
     });
     r += '</div>';
     if (gewaehlt.length) {
-      var namen = d.raeume.filter(function (x) { return gewaehlt.indexOf(x.id) >= 0; }).map(function (x) { return x.name; }).join(', ');
-      var wert = gewaehlt.join(',');
-      if (d.klasse !== 'maeher') {
+      if (d.klasse !== 'maeher' && !d.eureka) {
         var wahl = d.startWahl || {};
         var oModus = [[-1, T('Mode as set')]].concat(wahl.modus || []), oSaug = [[-1, T('Suction level as set')]].concat(wahl.saug || []), oDurch = [[-1, '1×'], [2, '2×'], [3, '3×']];
         startTeil += '<div class="startzeile">'
           + ((wahl.modus || []).length ? auswahl('startModus', startModus, oModus) : '')
           + ((wahl.saug || []).length ? auswahl('startSaug', startSaug, oSaug) : '')
           + auswahl('startDurch', startDurch, oDurch) + '</div>';
-        wert += '|' + startModus + '|' + startSaug + '|' + startDurch;
       }
-      startTeil += '<button class="start los" onclick="senden(\'Raeume\',\'' + wert + '\',\'' + T(d.klasse === 'maeher' ? 'Mowing %s' : 'Cleaning %s', esc(namen).replace(/'/g, '')) + '\');gewaehlt=[];">' + sym('play', '▶️') + ' ' + T(d.klasse === 'maeher' ? 'Mow %s' : 'Clean %s', esc(namen)) + '</button>';
+      startTeil += '<button class="start los" onclick="raumStarten()"' + (befehlLaeuft ? ' disabled' : '') + '>'
+        + sym('play', '▶️') + ' ' + esc(T(d.klasse === 'maeher' ? 'Mow %s' : 'Clean %s', raumNamen(d))) + '</button>';
       r += startTeil;
     }
     r += '</div>';
@@ -386,9 +405,33 @@ function hindernisBlock(d) {
 function laeuft(id) { return !!(daten && (daten.laufend || []).indexOf(id) >= 0); }
 
 function raumWaehlen(id) {
+  raumauswahl = daten.raumauswahl;
   var i = gewaehlt.indexOf(id);
-  if (i >= 0) { gewaehlt.splice(i, 1); } else { gewaehlt.push(id); }
+  if (i >= 0) { gewaehlt.splice(i, 1); }
+  else if (!daten.raumLimit || gewaehlt.length < daten.raumLimit) { gewaehlt.push(id); }
   zeichnen();
+}
+
+function raumNamen(d) {
+  return d.raeume.filter(function (x) { return gewaehlt.indexOf(x.id) >= 0; }).map(function (x) { return x.name; }).join(', ');
+}
+
+function raumStarten() {
+  if (befehlLaeuft || !gewaehlt.length || daten.raumHinweis || raumauswahl !== daten.raumauswahl) { return; }
+  var wert = gewaehlt.join(',');
+  if (daten.klasse !== 'maeher' && !daten.eureka) {
+    wert += '|' + startModus + '|' + startSaug + '|' + startDurch;
+  }
+  if (raumauswahl) { wert += '@' + raumauswahl; }
+  var text = T(daten.klasse === 'maeher' ? 'Mowing %s' : 'Cleaning %s', raumNamen(daten));
+  gewaehlt = [];
+  senden('Raeume', wert, text);
+}
+
+function raeumeNeuLaden() {
+  if (befehlLaeuft) { return; }
+  gewaehlt = [];
+  senden('RaeumeLaden', 0, T('Reload rooms'));
 }
 
 function zeichnen() { zeichnenInnen(); menueEinpassen(); kameraZeichnen(); }
@@ -412,7 +455,7 @@ function zeichnenInnen() {
   l += '<div class="titel"><b>' + esc(d.zustandText) + '</b>' + (d.unterzeile ? '<span>' + esc(d.unterzeile) + '</span>' : '') + '</div></div>';
   l += '<div class="akku"><div class="balken"><i style="width:' + (d.akku || 0) + '%;background:var(--' + akkuFarbe + ')"></i></div>';
   l += '<b>' + (d.akku == null ? '–' : d.akku + ' %') + '</b><span>' + (d.laedt ? sym('bolt', '⚡') + ' ' + T('charging') : sym('battery-full', '🔋') + (d.akku >= 100 ? ' ' + T('full') : '')) + '</span></div>';
-  if (!d.erreichbar) { l += '<div class="hinweis" style="' + farbe('grau') + '">' + sym('wifi-slash', '📡') + ' ' + T('Currently not reachable') + '</div>'; }
+  if (d.erreichbar !== true) { l += '<div class="hinweis" style="' + farbe('grau') + '">' + sym('wifi-slash', '📡') + ' ' + T(d.erreichbar === null ? 'Reachability unknown' : 'Currently not reachable') + '</div>'; }
   if (d.fehler) { l += '<div class="hinweis" style="' + farbe('rot') + '">' + sym('triangle-exclamation', '⚠️') + ' ' + esc(d.fehler) + '</div>'; }
   (d.hinweise || []).forEach(function (t) { l += '<div class="hinweis" style="' + farbe('gelb') + '">' + textSym(t) + '</div>'; });
   if (bedienbar) {
@@ -492,8 +535,9 @@ function zeichnenInnen() {
     if (bedienbar) {
       einst.forEach(function (e) {
         var key = 'e_' + e.id, opt = e.optionen || [];
+        if (d.eureka) { opt = opt.filter(function (o) { return o[0] >= 0 || o[0] === e.wert; }); }
         r += '<div class="teil ok"><span>' + esc(e.name) + '</span><span>'
-          + wahlKnopf(key, e.wert, opt, function (v) { if (v !== e.wert) { einstellen(e.id, v, e.name); } })
+          + wahlKnopf(key, e.wert, opt, function (v) { if (v !== e.wert && (!d.eureka || v >= 0)) { einstellen(e.id, v, e.name); } })
           + '</span></div>';
       });
     } else {
@@ -632,6 +676,7 @@ function handleMessage(raw) {
   if (neu.rueck) { rueck = neu.rueck; befehlLaeuft = false; } else if (daten && neu.stand !== daten.stand) { rueck = ''; }
   // Aktualisierungen kommen ohne Texte (spart Übersetzungen je Echtzeit-Meldung) — die vom Aufbau behalten.
   if (!neu.texte && daten && daten.texte) { neu.texte = daten.texte; }
+  if (neu.raumHinweis || raumauswahl !== neu.raumauswahl) { gewaehlt = []; }
   daten = neu;
   document.documentElement.lang = deutsch() ? 'de' : 'en';
   if (daten.eigen) { document.body.className = 'eigen'; }

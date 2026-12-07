@@ -14,7 +14,7 @@ Instance names and variable idents stay German in both languages.
 
 Robot vacuums, mopping robots and robot mowers in Symcon — built vendor-neutral, currently with
 **Dreame** and **MOVA** (apps "Dreamehome" and "MOVAhome"), **Roborock** (app "Roborock", older models also from the app "Mi Home"),
-**Ecovacs** Deebot and GOAT (app "Ecovacs Home"), **Vorwerk Kobold** VR200/VR300 (app "MyKobold"), **Miele Scout** (official API), **Kärcher** RCV/RCF/RVC (app "Kärcher Home Robots"), **Eufy** RoboVac/Omni (app "Eufy Clean"/"Eufy"), **iRobot** Roomba/Braava, **Narwal** Flow/Freo and robot vacuums running **Valetudo** (all local, without cloud), **Husqvarna Automower** and **GARDENA smart system** (each via the official API), as well as
+**Eureka** E20 Evo Plus, **Ecovacs** Deebot and GOAT (app "Ecovacs Home"), **Vorwerk Kobold** VR200/VR300 (app "MyKobold"), **Miele Scout** (official API), **Kärcher** RCV/RCF/RVC (app "Kärcher Home Robots"), **Eufy** RoboVac/Omni (app "Eufy Clean"/"Eufy"), **iRobot** Roomba/Braava, **Narwal** Flow/Freo and robot vacuums running **Valetudo** (all local, without cloud), **Husqvarna Automower** and **GARDENA smart system** (each via the official API), as well as
 the robot mowers from **Worx** (Landroid), **Kress**, **LandXcape**, **Ferrex**, **Segway Navimow**, **Bosch Indego**, **STIHL iMOW** and **AL-KO Robolinho** — each via the
 vendor cloud.
 
@@ -102,6 +102,23 @@ scripts or visualization.
    way.
 4. Create **one** RoboHub Konfigurator — it shows the robots of all accounts. Select the robots,
    "Create". Caution: the trash can icon at the end of a row deletes the instance.
+
+### Eureka E20 Evo Plus
+
+In **RoboHub Konto**, select **Eureka E20 Evo Plus** and **Europe**, sign
+in with your Eureka Robot account, then add the device using the configurator.
+The cloud integration supports status, start, pause, resume, return to dock,
+cleaning settings and fault notifications. Optional MQTT updates use mTLS.
+
+To clean one or more rooms, enable whole-map room control in the device
+settings. Reload the numbered preview and confirm each room label and name.
+The regular account is sufficient for this setup. In WebFront or the RoboHub
+tile, select the rooms and choose 1–3 passes per room using the device's
+cleaning settings. Room splits or map changes can require reconfirmation.
+The cloud may report the same ID and geometry after a restore, so
+reconfirm the rooms after restoring a map.
+
+[Setup, scripts, diagnostics and limitations (German)](docs/eureka-betrieb.md)
 
 ## Variables
 

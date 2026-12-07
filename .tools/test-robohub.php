@@ -31,16 +31,29 @@ $GLOBALS['OBJ'] = [];      // id => [ident, parent, type, value, name, pres, act
 $GLOBALS['NEXT'] = 60000;
 $GLOBALS['LOG'] = [];
 $GLOBALS['INST'] = [];     // InstanceID => Modulobjekt
+$GLOBALS['TEST_ADMIN'] = true;
+$GLOBALS['TEST_USER'] = '@fixture-admin';
 
 function IPS_GetKernelRunlevel(): int { return KR_READY; }
+function IPS_IsAdministrator(): bool { return ($GLOBALS['TEST_ADMIN'] ?? false) === true; }
+function IPS_GetLoggedInUser(): string { return (string)($GLOBALS['TEST_USER'] ?? '@unknown'); }
 function IPS_Sleep(int $ms): void {}
 function IPS_SetHidden(int $id, bool $v): bool { $GLOBALS['OBJ'][$id]['hidden'] = $v; return true; }
-function IPS_GetObject(int $id): array { return ['ObjectIsHidden' => (bool)($GLOBALS['OBJ'][$id]['hidden'] ?? false), 'ObjectIdent' => $GLOBALS['OBJ'][$id]['ident'] ?? '']; }
+function IPS_GetObject(int $id): array { return ['ObjectPosition' => (int)($GLOBALS['OBJ'][$id]['pos'] ?? 0), 'ObjectIsHidden' => (bool)($GLOBALS['OBJ'][$id]['hidden'] ?? false), 'ObjectIdent' => $GLOBALS['OBJ'][$id]['ident'] ?? '']; }
 function IPS_GetObjectIDByIdent(string $ident, int $parent) {
     foreach ($GLOBALS['OBJ'] as $id => $o) { if ($o['ident'] === $ident && $o['parent'] === $parent) { return $id; } }
     return false;
 }
-function IPS_SemaphoreEnter(string $n, int $ms): bool { return true; }
+function IPS_SemaphoreEnter(string $n, int $ms): bool
+{
+    if (!isset($GLOBALS['TEST_SEMAPHORE'])) { return true; }
+    if (isset($GLOBALS['TEST_SEMAPHORE'][$n])) { return false; }
+    if (isset($GLOBALS['TEST_SEMAPHORE_VOR_ENTER'])) {
+        ($GLOBALS['TEST_SEMAPHORE_VOR_ENTER'])($n);
+    }
+    $GLOBALS['TEST_SEMAPHORE'][$n] = true;
+    return true;
+}
 // Medienobjekte (Kartenbild als PNG, 0.42.0)
 const MEDIATYPE_IMAGE = 1;
 function IPS_CreateMedia(int $typ): int { $id = $GLOBALS['NEXT']++; $GLOBALS['OBJ'][$id] = ['ident' => '', 'parent' => 0, 'media' => $typ, 'name' => '', 'inhalt' => null]; return $id; }
@@ -57,7 +70,11 @@ function IPS_GetMedia(int $id): array { return ['MediaFile' => $GLOBALS['OBJ'][$
 $GLOBALS['URL_ANTWORT'] = [];
 $GLOBALS['URL_ABRUFE'] = [];
 function Sys_GetURLContentEx(string $url, array $opt) { $GLOBALS['URL_ABRUFE'][] = $url; return $GLOBALS['URL_ANTWORT'][$url] ?? false; }
-function IPS_SemaphoreLeave(string $n): bool { return true; }
+function IPS_SemaphoreLeave(string $n): bool
+{
+    unset($GLOBALS['TEST_SEMAPHORE'][$n]);
+    return true;
+}
 const KL_MESSAGE = 10201;
 const KL_WARNING = 10204;
 function IPS_GetLibrary(string $guid): array { $l = json_decode(file_get_contents(dirname(__DIR__) . '/library.json'), true); return ['Version' => $l['version'] . '-beta.1', 'Build' => $l['build']]; }
@@ -74,6 +91,10 @@ function IPS_GetInstanceList(): array { return array_keys($GLOBALS['INST']); }
 function IPS_ConnectInstance(int $id, int $parent): bool { $GLOBALS['CONNECTS'][] = [$id, $parent]; $GLOBALS['INST'][$id]->parent = $GLOBALS['INST'][$parent]; return true; }
 function IPS_DeleteInstance(int $id): bool { $GLOBALS['GELOESCHT'][] = $id; unset($GLOBALS['INST'][$id]); return true; }
 function IPS_DisconnectInstance(int $id): bool { $GLOBALS['INST'][$id]->parent = null; return true; }
+function ROBOHUB_EurekaSocketAuftrag(int $id, string $generation, string $phase): bool
+{
+    return $GLOBALS['INST'][$id]->EurekaSocketAuftrag($generation, $phase);
+}
 function ROBOHUB_GeraeteListe(int $id): string { return $GLOBALS['INST'][$id]->GeraeteListe(); }
 function ROBOHUB_GeraeteSuchen(int $id): string { return $GLOBALS['INST'][$id]->GeraeteSuchen(); }
 $GLOBALS['CONNECTS'] = [];
@@ -92,6 +113,13 @@ function IPS_CreateInstance(string $guid): int
 }
 function IPS_SetName(int $id, string $n): bool { $GLOBALS['NAMEN'][$id] = $n; if (isset($GLOBALS['OBJ'][$id])) { $GLOBALS['OBJ'][$id]['name'] = $n; } return true; }
 function IPS_GetConfiguration(int $id): string { return json_encode($GLOBALS['INST'][$id]->config ?? []); }
+function IPS_SetConfiguration(int $id, string $konfiguration): bool
+{
+    foreach (json_decode($konfiguration, true, 512, JSON_THROW_ON_ERROR) as $name => $wert) {
+        IPS_SetProperty($id, $name, $wert);
+    }
+    return true;
+}
 /** Nachgebildeter Client Socket: merkt sich gesendete Bytes. */
 class FakeSocket
 {
@@ -116,7 +144,12 @@ function IPS_InstanceExists(int $id): bool { return isset($GLOBALS['INST'][$id])
 function IPS_GetProperty(int $id, string $n) { return $GLOBALS['INST'][$id]->props[$n]; }
 function IPS_GetName(int $id): string { return $GLOBALS['OBJ'][$id]['name'] ?? $GLOBALS['NAMEN'][$id] ?? ('Instanz ' . $id); }
 function IPS_GetInstance(int $id): array { $m = $GLOBALS['INST'][$id] ?? null; return ['ConnectionID' => ($m && $m->parent) ? $m->parent->InstanceID : 0, 'InstanceStatus' => ($m && isset($m->status)) ? $m->status : 102,
-    'ModuleInfo' => ['ModuleID' => $m instanceof FakeSocket ? $m->modul : ($m instanceof RoboHubKonto ? '{DB269BEC-0CA6-4E6A-83B8-78FF8CFB2DB0}' : '')]]; }
+    'ModuleInfo' => ['ModuleID' => match (true) {
+        $m instanceof FakeSocket => $m->modul,
+        $m instanceof RoboHubKonto => '{DB269BEC-0CA6-4E6A-83B8-78FF8CFB2DB0}',
+        $m instanceof RoboHubGeraet => '{631DA85B-5985-4C25-B222-E47FDD49E302}',
+        default => '',
+    }]]; }
 
 class FakeWebHook { public $props = []; public $angewendet = 0; public function ApplyChanges(): void { $this->angewendet++; } }
 class IPSModule
@@ -185,7 +218,7 @@ class IPSModule
         if ($id === false) {
             $id = $GLOBALS['NEXT']++;
             $def = [false, 0, 0.0, ''][$type];
-            $GLOBALS['OBJ'][$id] = ['ident' => $ident, 'parent' => $this->InstanceID, 'type' => $type, 'value' => $def, 'name' => $name, 'pres' => $pres, 'action' => false];
+            $GLOBALS['OBJ'][$id] = ['ident' => $ident, 'parent' => $this->InstanceID, 'type' => $type, 'value' => $def, 'name' => $name, 'pres' => $pres, 'action' => false, 'pos' => $pos];
         }
         $GLOBALS['OBJ'][$id]['pres'] = $pres;   // wie Symcon: Darstellung wird bei jedem Aufruf nachgezogen
         // Wie Symcon 9.1: Zahlen-Parameter der Wertanzeige nur bei Ganz-/Kommazahlen (Forum 14.10.2026).
@@ -480,6 +513,11 @@ function check(string $was, bool $ok, string $detail = ''): void
 }
 function abschnitt(string $t): void { echo "\n[$t]\n"; }
 function variable(int $inst, string $ident) { $id = IPS_GetObjectIDByIdent($ident, $inst); return $id === false ? null : $GLOBALS['OBJ'][$id]; }
+
+if (($argv[1] ?? '') === '--eureka') {
+    require __DIR__ . '/test-eureka-account.inc.php';
+    exit($fails === 0 ? 0 : 1);
+}
 
 $saugerRecord = ['did' => '-112663880', 'model' => 'dreame.vacuum.r95475', 'customName' => 'Aqua10', 'online' => true, 'latestStatus' => 13, 'battery' => 100, 'bindDomain' => '10000.mt.eu.iot.dreame.tech:19973', 'ver' => '4.3.9_1234',
     'deviceInfo' => ['mainImage' => ['imageUrl' => 'https://oss.iot.dreame.tech/pub/pic/000000/ali_dreame/dreame.vacuum.r95475/bild.png', 'smallImageUrl' => '']]];
@@ -2525,6 +2563,7 @@ require __DIR__ . '/test-miele.inc.php';
 require __DIR__ . '/test-kaercher.inc.php';
 require __DIR__ . '/test-eufy.inc.php';
 require __DIR__ . '/test-eufymaeher.inc.php';
+require __DIR__ . '/test-eureka-account.inc.php';
 require __DIR__ . '/test-formlayout.inc.php';
 require __DIR__ . '/test-englisch.inc.php';
 

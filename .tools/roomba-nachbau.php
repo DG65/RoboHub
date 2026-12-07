@@ -71,6 +71,8 @@ while (time() < $schluss) {
     $ende = microtime(true) + 5;
     $fertig = false;
     while (!$fertig && microtime(true) < $ende) {
+        // Der Prüfprozess kann die Steuerdateien zwischen zwei Paketen ändern.
+        clearstatcache();
         foreach (RoboHubMqtt::zerlegen($puffer) as $p) {
             if ($p['typ'] === RoboHubMqtt::CONNECT) {
                 // Kopf 10 Bytes, dann Client-ID (Länge + Text) — sie muss die BLID sein (roombapy identifier=blid).

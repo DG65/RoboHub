@@ -26,6 +26,10 @@ require_once __DIR__ . '/../libs/RoboHubKaercher.php';
 require_once __DIR__ . '/../libs/RoboHubEufy.php';
 require_once __DIR__ . '/../libs/RoboHubEufyMaeher.php';
 require_once __DIR__ . '/../libs/RoboHubMqtt.php';
+require_once __DIR__ . '/../libs/RoboHubEureka.php';
+require_once __DIR__ . '/../libs/RoboHubEurekaMqtt.php';
+require_once __DIR__ . '/../libs/RoboHubEurekaMqttDiagnose.php';
+require_once __DIR__ . '/../libs/RoboHubEurekaCredentialStore.php';
 
 // ===========================================================================
 // RoboHub Konto — eine Instanz je Hersteller-Konto (z. B. Dreamehome- oder
@@ -82,6 +86,7 @@ class RoboHubKonto extends IPSModule
         'eufymaeher' => ['Eufy robot mower E15 (locally in your home network, device key fetched once via the Eufy account)', 'Eufy mower', false, false],
         'narwal'    => ['Narwal Flow/Freo (locally in your home network, no cloud)', 'Narwal', false, false],
         'valetudo'  => ['Valetudo (robot vacuums with free firmware, locally in your home network)', 'Valetudo', false, false],
+        'eureka'    => ['Eureka E20 Evo Plus (app "Eureka Robot")', 'Eureka', false, true],
     ];
 
     private const DATA_ZUM_KONTO = '{CFA82D8B-B9F1-4CAF-BFB7-E898E3690581}';
@@ -97,6 +102,7 @@ class RoboHubKonto extends IPSModule
     private const WS_LEBENSZEICHEN_S = 60;
     private const DATA_ZUM_IO    = '{79827379-F36E-4ADA-8A95-5F8D1DC92FA9}';
     private const MQTT_KEEPALIVE = 60;
+    private const EUREKA_MQTT_BEREITSCHAFT_RETRIES = 3;
 
     // Unbeantwortete Abfrageblöcke eine Stunde lang überspringen.
     private const BLOCK_SPERRE_S = 3600;
@@ -119,8 +125,17 @@ class RoboHubKonto extends IPSModule
         $this->RegisterPropertyString('MaeherIP', '');
         $this->RegisterAttributeInteger('ElternEingerichtet', 0);   // Verbindungsinstanz, deren feste Einstellungen gesetzt sind
         $this->RegisterPropertyString('ClientSecret', '');
+        $this->RegisterPropertyString('EurekaKontoland', 'DE');
 
         $this->RegisterAttributeString('Buendel', '');
+        $this->RegisterAttributeString('BuendelRevision', '');
+        $this->RegisterAttributeString('EurekaCredentialBindung', '');
+        $this->RegisterAttributeString('EurekaKartenFreigaben', '{}');
+        $this->RegisterAttributeString('EurekaKontoKonfiguration', '');
+        $this->RegisterAttributeBoolean('EurekaCredentialVorhanden', false);
+        $this->RegisterAttributeBoolean('EurekaMqttLokalGesperrt', false);
+        $this->RegisterAttributeString('EurekaMqttDiagnose', '{"version":1,"aktivBis":0,"normal":[],"ereignisse":[],"vorlauf":[],"stoerungAktiv":false,"nachlaufRest":0,"telegrammzaehler":[]}');
+        $this->RegisterAttributeString('LetzterHersteller', '');
         // Zweistufige Anmeldung (Ecovacs-Gerätebestätigung): Zwischenstand bis zum Code.
         $this->RegisterAttributeString('AnmeldeVorstufe', '');
         $this->RegisterAttributeString('Geraete', '[]');
@@ -173,6 +188,37 @@ class RoboHubKonto extends IPSModule
             $this->RegisterMessage(0, IPS_KERNELMESSAGE);
             return;
         }
+        $hersteller = $this->ReadPropertyString('Hersteller');
+        $vorherigerHersteller = $this->ReadAttributeString('LetzterHersteller');
+        if ($vorherigerHersteller === 'eureka' || $hersteller === 'eureka') {
+            try {
+                $this->eurekaKontoSynchron(function () use ($hersteller, $vorherigerHersteller): void {
+                    $kontext = $this->eurekaKontoKontext();
+                    if ($kontext[0] !== $hersteller) {
+                        return;
+                    }
+                    $alt = $this->ReadAttributeString('EurekaCredentialBindung');
+                    $bisher = $this->ReadAttributeString('EurekaKontoKonfiguration');
+                    $konfiguration = hash('sha256', json_encode([$kontext[1], $kontext[3], $kontext[4]], JSON_THROW_ON_ERROR));
+                    $wechsel = $hersteller !== $vorherigerHersteller && $vorherigerHersteller !== '';
+                    $anderesKonto = $alt !== '' && $alt !== $kontext[1];
+                    if ($wechsel || $anderesKonto || ($bisher !== '' && $bisher !== $konfiguration)) {
+                        $this->eurekaSitzungLoeschen();
+                    }
+                    if ($wechsel || $anderesKonto) {
+                        $this->eurekaMqttWiderrufenIntern($alt);
+                        $this->WriteAttributeString('EurekaCredentialBindung', '');
+                    }
+                    $this->WriteAttributeString('EurekaKontoKonfiguration', $hersteller === 'eureka' ? $konfiguration : '');
+                    $this->WriteAttributeString('LetzterHersteller', $hersteller);
+                });
+            } catch (Throwable $e) {
+                $this->protokolliere(RoboHubText::t('Eureka MQTT credential revocation failed; local use remains blocked.'), KL_WARNING);
+                return;
+            }
+        } else {
+            $this->WriteAttributeString('LetzterHersteller', $hersteller);
+        }
         $this->aktualisiereStatus();
         // Bestandskonten, deren Echtzeit schon lief, nie wegen eines späteren Fehlers sperren.
         if ((json_decode((string)$this->ReadAttributeString('Mqtt'), true)['zustand'] ?? '') === 'verbunden') {
@@ -187,7 +233,7 @@ class RoboHubKonto extends IPSModule
         $this->socketBenennen();
         $this->echtzeitKonfigurieren(false);
         // Steht die Verbindung schon beim Start im Fehlerstatus, kommt kein Statuswechsel mehr (Nr. 27).
-        if ($this->ReadAttributeBoolean('EchtzeitJeVerbunden') && $this->elternImFehler() && $this->ReadAttributeInteger('WsFehler') === 0) {
+        if ($this->echtzeitArt() !== 'eureka-mqtt' && $this->ReadAttributeBoolean('EchtzeitJeVerbunden') && $this->elternImFehler() && $this->ReadAttributeInteger('WsFehler') === 0) {
             $this->neuVerbindenPlanen();
         }
     }
@@ -222,6 +268,20 @@ class RoboHubKonto extends IPSModule
             return;   // Virtual IO ohne Echtzeit: nichts zu tun
         }
         if ($Message === IM_CHANGESTATUS && $SenderID === $this->ReadAttributeInteger('MqttEltern')) {
+            if ($this->echtzeitArt() === 'eureka-mqtt') {
+                $status = (int)($Data[0] ?? 0);
+                $transport = $this->eurekaMqttTransport();
+                if (($transport['parent'] ?? null) !== $SenderID || !$this->eurekaMqttParentExklusiv($SenderID) ||
+                    (IPS_GetInstance($SenderID)['InstanceStatus'] ?? null) !== $status) {
+                    return;
+                }
+                if ($status === IS_ACTIVE && ($transport['phase'] ?? '') === 'bereit') {
+                    $this->eurekaMqttAnmelden();
+                } elseif ($status !== IS_ACTIVE && ($transport['phase'] ?? '') === 'benutzt') {
+                    $this->eurekaMqttTransportFehlgeschlagen($transport['generation'], 'getrennt', 'Eureka: MQTT-Transport wurde getrennt.');
+                }
+                return;
+            }
             if (($Data[0] ?? 0) === IS_ACTIVE) {
                 $this->neuVerbindenErfolgreich();
                 $this->mqttAnmelden();
@@ -241,6 +301,179 @@ class RoboHubKonto extends IPSModule
     // -----------------------------------------------------------------
     // Öffentliche Aktionen
     // -----------------------------------------------------------------
+
+    /** Explizite Stufe A: mTLS-Clientidentität abrufen und verschlüsselt ablegen. */
+    public function EurekaMqttProvisionieren(bool $Freigabe, string $Bestaetigung): string
+    {
+        if ($this->ReadPropertyString('Hersteller') !== 'eureka') {
+            return $this->melde('⛔ ' . RoboHubText::t('This action requires an Eureka account.'));
+        }
+        try {
+            $this->eurekaAdministratorPruefen();
+            RoboHubEurekaMqttProvisioning::freigabePruefen($Freigabe, $Bestaetigung, true);
+            [$kontext, $auftrag] = $this->eurekaKontoSynchron(function (): array {
+                $kontext = $this->eurekaKontoKontext();
+                $this->eurekaMqttKontobindungPruefen($kontext);
+                $auftrag = bin2hex(random_bytes(16));
+                $this->SetBuffer('EurekaMqttProvisionierung', $auftrag);
+                return [$kontext, $auftrag];
+            });
+            $bindung = $kontext[1];
+            $store = RoboHubEurekaCredentialStore::ausUmgebung();
+            $vorhanden = $store->laden($bindung);
+            $deviceId = is_array($vorhanden) ? (string)$vorhanden['deviceId'] : RoboHubEurekaMqttProvisioning::neueDeviceId();
+            $clientId = is_array($vorhanden) ? (string)$vorhanden['clientId'] : RoboHubEurekaMqttProvisioning::neueMqttClientId();
+            $treiber = $this->treiber($kontext);
+            if (!$treiber instanceof RoboHubEureka) {
+                throw new RoboHubFehler('Eureka: Treiberbindung fehlt.');
+            }
+            $zugang = $treiber->mqttProvisionieren($this->gueltigesBuendel($kontext),
+                RoboHubEurekaMqttProvisioning::landPruefen($kontext[4]), $deviceId);
+            $this->eurekaKontoSynchron(function () use ($kontext, $auftrag, $store, $bindung, $zugang, $deviceId, $clientId): void {
+                $this->eurekaMqttKontobindungPruefen($kontext);
+                if ($this->GetBuffer('EurekaMqttProvisionierung') !== $auftrag) {
+                    throw new RoboHubFehler('Eureka: MQTT-Provisionierung wurde widerrufen oder ersetzt.');
+                }
+                $store->speichern($bindung, $zugang, $deviceId, $clientId);
+                $this->SetBuffer('EurekaMqttProvisionierung', '');
+                $this->WriteAttributeBoolean('EurekaCredentialVorhanden', true);
+                $this->WriteAttributeBoolean('EurekaMqttLokalGesperrt', true);
+                $this->echtzeitKonfigurieren(false);
+            });
+            return $this->melde(RoboHubText::t('✅ Eureka MQTT client identity stored. The broker remains blocked until its CA fingerprint is explicitly approved.'));
+        } catch (Throwable $e) {
+            return $this->melde('⛔ ' . $e->getMessage());
+        }
+    }
+
+    /** Explizite Stufe B: Broker-CA gegen den administrativ vorgegebenen Fingerprint freigeben. */
+    public function EurekaMqttBrokerFreigeben(string $ServerCaPem, string $Fingerprint, string $Bestaetigung): string
+    {
+        try {
+            $this->eurekaAdministratorPruefen();
+            $this->eurekaKontoSynchron(function () use ($ServerCaPem, $Fingerprint, $Bestaetigung): void {
+                $kontext = $this->eurekaKontoKontext();
+                $this->eurekaMqttKontobindungPruefen($kontext);
+                RoboHubEurekaCredentialStore::ausUmgebung()->brokerFreigeben(
+                    $kontext[1], $ServerCaPem, $Fingerprint, $Bestaetigung
+                );
+                $this->WriteAttributeBoolean('EurekaMqttLokalGesperrt', false);
+                $this->echtzeitKonfigurieren(true);
+            });
+            return $this->melde(RoboHubText::t('✅ Eureka MQTT broker approved; the passive real-time connection can start.'));
+        } catch (Throwable $e) {
+            return $this->melde('⛔ ' . $e->getMessage());
+        }
+    }
+
+    public function EurekaMqttProvisioningStatus(): string
+    {
+        try {
+            return (string)json_encode(RoboHubEurekaCredentialStore::ausUmgebung()->status(
+                $this->ReadAttributeString('EurekaCredentialBindung')
+            ), JSON_THROW_ON_ERROR);
+        } catch (Throwable $e) {
+            return (string)json_encode(['vorhanden' => false, 'freigegeben' => false, 'fehler' => 'store-nicht-verfuegbar']);
+        }
+    }
+
+    public function EurekaMqttWiderrufen(): string
+    {
+        try {
+            $this->eurekaAdministratorPruefen();
+            $this->eurekaKontoSynchron(function (): void {
+                if ($this->ReadPropertyString('Hersteller') !== 'eureka') {
+                    throw new RoboHubFehler(RoboHubText::t('This action requires an Eureka account.'));
+                }
+                $this->eurekaMqttWiderrufenIntern($this->ReadAttributeString('EurekaCredentialBindung'));
+            });
+            return $this->melde(RoboHubText::t('✅ Eureka MQTT credential revoked.'));
+        } catch (Throwable $e) {
+            return $this->melde('⛔ ' . $e->getMessage());
+        }
+    }
+
+    /** Zeitlich begrenzte, rein passive Diagnose bereits eingehender PUBLISHs. */
+    public function EurekaMqttDiagnoseAktivieren(int $DauerSekunden): string
+    {
+        $this->eurekaAdministratorPruefen();
+        if ($this->ReadPropertyString('Hersteller') !== 'eureka') {
+            throw new RoboHubFehler('Eureka: MQTT-Diagnose erfordert ein Eureka-Konto.');
+        }
+        $zustand = RoboHubEurekaMqttDiagnose::freigeben(
+            $this->eurekaMqttDiagnoseZustand(), $DauerSekunden, time()
+        );
+        $this->WriteAttributeString('EurekaMqttDiagnose', (string)json_encode($zustand, JSON_THROW_ON_ERROR));
+        return (string)json_encode(RoboHubEurekaMqttDiagnose::bericht($zustand, time()),
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Nur sanitierte lokale Befunde; keine Netzwerkaktion. */
+    public function EurekaMqttDiagnoseAuslesen(): string
+    {
+        $this->eurekaAdministratorPruefen();
+        return (string)json_encode(RoboHubEurekaMqttDiagnose::bericht(
+            $this->eurekaMqttDiagnoseZustand(), time()
+        ), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Manueller Leseabruf für eine gebundene Geräteinstanz. */
+    public function EurekaLesediagnose(int $GeraeteInstanz, string $Bereich, bool $Freigabe): string
+    {
+        $this->eurekaAdministratorPruefen();
+        if (!$Freigabe || !in_array($Bereich, ['B2', 'Verlauf'], true)) {
+            throw new RoboHubFehler('Eureka: B2- oder Verlaufsabruf ausdrücklich freigeben.');
+        }
+        $kontext = $this->eurekaKontoKontext();
+        if ($kontext[0] !== 'eureka' || $kontext[1] === '' || $kontext[2] === '' || $kontext[3] !== 'eu' ||
+            $kontext[1] !== $this->ReadAttributeString('EurekaCredentialBindung')) {
+            throw new RoboHubFehler('Eureka: Gebundene EU-Kontositzung erforderlich.');
+        }
+        $id = $this->eurekaDiagnoseZiel($GeraeteInstanz);
+        $sem = 'RoboHubEureka_Geraet_' . hash('sha256', $id);
+        if (!IPS_SemaphoreEnter($sem, 1)) {
+            throw new RoboHubFehler('Eureka: Gerät ist belegt.');
+        }
+        try {
+            $roh = $this->ReadAttributeString('Buendel');
+            $buendel = json_decode($roh, true);
+            $geraet = $this->findeGeraet($id, false);
+            $pruefen = function () use ($kontext, $roh, $GeraeteInstanz, $id, $geraet): void {
+                $this->eurekaKontextPruefen($kontext);
+                if ($this->ReadAttributeInteger('WarteBis') > time() ||
+                    $roh !== $this->ReadAttributeString('Buendel') ||
+                    $kontext[1] !== $this->ReadAttributeString('EurekaCredentialBindung') ||
+                    $this->eurekaDiagnoseZiel($GeraeteInstanz) !== $id ||
+                    $this->findeGeraet($id, false) !== $geraet) {
+                    throw new RoboHubFehler('Eureka: Leseabruf wegen Drosselung oder geänderter Bindung abgebrochen.');
+                }
+            };
+            $pruefen();
+            $treiber = $this->treiberNeu();
+            if (!$treiber instanceof RoboHubEureka || !is_array($buendel)) {
+                throw new RoboHubFehler('Eureka: Kontositzung fehlt.');
+            }
+            $bericht = $treiber->lesediagnose($buendel, $geraet, $Bereich, $pruefen);
+            $pruefen();
+            return json_encode($bericht, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        } finally {
+            IPS_SemaphoreLeave($sem);
+        }
+    }
+
+    private function eurekaDiagnoseZiel(int $instanz): string
+    {
+        $daten = IPS_InstanceExists($instanz) ? IPS_GetInstance($instanz) : [];
+        if (($daten['ModuleInfo']['ModuleID'] ?? null) !== '{631DA85B-5985-4C25-B222-E47FDD49E302}' ||
+            ($daten['ConnectionID'] ?? null) !== $this->InstanceID || IPS_GetProperty($instanz, 'Deaktiviert')) {
+            throw new RoboHubFehler('Eureka: Aktive, mit diesem Konto verbundene RoboHub-Geräteinstanz erforderlich.');
+        }
+        $id = IPS_GetProperty($instanz, 'GeraetID');
+        if (!is_string($id) || !preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $id)) {
+            throw new RoboHubFehler('Eureka: Ungültige Gerätekennung für den Leseabruf.');
+        }
+        return $id;
+    }
 
     /**
      * ROBOHUB_Anmelden($id): string — Erstanmeldung mit dem eingetragenen
@@ -264,13 +497,45 @@ class RoboHubKonto extends IPSModule
         if (property_exists($treiber, 'zusatz')) {
             $treiber->zusatz = ['clientId' => (string)$this->ReadPropertyString('ClientId'), 'clientSecret' => (string)$this->ReadPropertyString('ClientSecret'), 'ip' => (string)$this->ReadPropertyString('MaeherIP')];
         }
+        $eureka = $treiber instanceof RoboHubEureka;
+        $anmeldung = null;
         try {
+            if ($eureka) {
+                $anmeldung = $this->eurekaKontoSynchron(function () use ($konto): array {
+                    $neu = $this->eurekaKontobindung($konto);
+                    $kontext = $this->eurekaKontoKontext();
+                    if ($kontext[1] !== $neu) {
+                        throw new RoboHubFehler('Eureka: Konto wurde geändert.');
+                    }
+                    $alt = $this->ReadAttributeString('EurekaCredentialBindung');
+                    if ($alt !== '' && !hash_equals($alt, $neu)) {
+                        $this->eurekaSitzungLoeschen();
+                        $this->eurekaMqttWiderrufenIntern($alt);
+                        $this->WriteAttributeString('EurekaCredentialBindung', '');
+                    }
+                    $versuch = bin2hex(random_bytes(16));
+                    $this->SetBuffer('EurekaAnmeldeversuch', $versuch);
+                    return [$this->eurekaKontoKontext(), $versuch];
+                });
+            }
             if ($vorstufe !== [] && method_exists($treiber, 'anmeldenMitCode')) {
                 $buendel = $treiber->anmeldenMitCode($konto, $pass, $vorstufe);
             } else {
                 $buendel = $treiber->anmelden($konto, $pass, (string)$this->ReadPropertyString('Region'));
             }
         } catch (Throwable $e) {
+            if ($eureka) {
+                if ($anmeldung === null) {
+                    return '⛔ ' . $e->getMessage();
+                }
+                return $this->eurekaKontoSynchron(function () use ($anmeldung, $e): string {
+                    if (!$this->eurekaAnmeldungAktuell($anmeldung)) {
+                        return '⛔ Eureka: Anmeldung wurde inzwischen abgelöst.';
+                    }
+                    $this->WriteAttributeString('LetzterFehler', $e->getMessage());
+                    return $this->melde(RoboHubText::t('⛔ Sign-in failed: %s', $e->getMessage()));
+                });
+            }
             $this->WriteAttributeString('LetzterFehler', $e->getMessage());
             $this->protokolliere(RoboHubText::t('Sign-in failed: %s', $e->getMessage()), KL_WARNING);
             if ($e instanceof RoboHubFehler && $e->vorstufe !== []) {
@@ -284,25 +549,27 @@ class RoboHubKonto extends IPSModule
             }
             return $this->melde(RoboHubText::t('⛔ Sign-in failed: %s', $e->getMessage()));
         }
-        return $this->anmeldungAbschliessen($buendel, $treiber);
+        return $this->anmeldungAbschliessen($buendel, $treiber, $anmeldung);
     }
 
     /** Gemeinsames Ende jeder erfolgreichen Anmeldung (Passwort, Code oder QR-Code). */
-    private function anmeldungAbschliessen(array $buendel, RoboHubTreiber $treiber): string
+    private function anmeldungAbschliessen(array $buendel, RoboHubTreiber $treiber, ?array $anmeldung = null): string
     {
-        $this->WriteAttributeString('AnmeldeVorstufe', '');
-        $this->WriteAttributeString('Buendel', (string)json_encode($buendel));
-        $this->WriteAttributeString('LetzterFehler', '');
-        $this->WriteAttributeInteger('WarteBis', 0);
-        // Neue Zugangsdaten = Neuanfang für die Echtzeit: python-roborock (mqtt/session.py, MqttSessionUnauthorized) beobachtet,
-        // dass neue Anmeldedaten eine Abweisung „nicht berechtigt“ auch bei Drosselung beheben. Sonst bliebe die Echtzeit
-        // nach dem Neuanmelden bis zum Pausenende (bis 6 h) zu (Forum alsk1 144636/159, 28 h ausgesperrt).
-        $this->WriteAttributeInteger('EchtzeitPauseBis', 0);
-        $this->WriteAttributeInteger('EchtzeitPauseStufe', 0);
-        // Auch die 24-h-Sperre „Echtzeit nie verbunden“ (echtzeitSperren): Sie greift bei jedem Socket-Fehler vor der ersten
-        // Verbindung, also auch, wenn Roborock ein gesperrtes Konto abweist (Forum alsk1 144636/168: nach Neuanmelden mit
-        // 0.51.1 blieb die Echtzeit inaktiv). Liegt es wirklich am Zertifikat, sperrt der nächste Fehlversuch wieder 24 h.
-        $this->WriteAttributeInteger('EchtzeitGesperrtBis', 0);
+        if ($anmeldung !== null) {
+            $kontext = $this->eurekaKontoSynchron(function () use ($anmeldung, $buendel): ?array {
+                if (!$this->eurekaAnmeldungAktuell($anmeldung)) {
+                    return null;
+                }
+                $this->anmeldeBuendelSpeichern($buendel);
+                return $this->eurekaKontoKontext();
+            });
+            if ($kontext === null) {
+                return '⛔ Eureka: Anmeldung wurde inzwischen abgelöst.';
+            }
+        } else {
+            $this->anmeldeBuendelSpeichern($buendel);
+            $kontext = null;
+        }
 
         $hersteller = $this->ReadPropertyString('Hersteller');
         if ($hersteller === 'ecovacs') {
@@ -317,10 +584,28 @@ class RoboHubKonto extends IPSModule
             $text = RoboHubText::t('✅ Signed in. The access token is stored, %s was discarded.', ($this->perCode() ? RoboHubText::t('the code') : RoboHubText::t('the password')));
         }
         try {
-            $geraete = $this->ladeGeraete($buendel);
+            $geraete = $this->ladeGeraete($buendel, $kontext);
             $text .= "\n" . $this->geraeteZusammenfassung($geraete);
         } catch (Throwable $e) {
             $text .= RoboHubText::t("\n⚠️ The device list could not be loaded yet (%s). The configurator will try again.", $e->getMessage());
+        }
+
+        if ($kontext !== null) {
+            $aktuell = $this->eurekaKontoSynchron(function () use ($kontext, $text, $anmeldung): bool {
+                if ($kontext !== $this->eurekaKontoKontext() || $anmeldung[1] !== $this->GetBuffer('EurekaAnmeldeversuch')) {
+                    return false;
+                }
+                $this->UpdateFormField('Ergebnis', 'caption', $text);
+                $this->SetBuffer('EurekaMqttBereitschaftRetry', '');
+                $this->echtzeitKonfigurieren(true);
+                IPS_SetProperty($this->InstanceID, 'Passwort', '');
+                return true;
+            });
+            if (!$aktuell) {
+                return '⛔ Eureka: Anmeldung wurde inzwischen abgelöst.';
+            }
+            IPS_ApplyChanges($this->InstanceID);
+            return $text;
         }
 
         // Passwort sofort unwirksam machen (Sicherheitsfall aus SUITE.md
@@ -336,6 +621,30 @@ class RoboHubKonto extends IPSModule
             IPS_ApplyChanges($this->InstanceID);
         }
         return $text;
+    }
+
+    private function anmeldeBuendelSpeichern(array $buendel): void
+    {
+        $this->WriteAttributeString('AnmeldeVorstufe', '');
+        $this->WriteAttributeString('Buendel', (string)json_encode($buendel));
+        $this->WriteAttributeString('BuendelRevision', bin2hex(random_bytes(16)));
+        if ($this->ReadPropertyString('Hersteller') === 'eureka') {
+            $this->WriteAttributeString('EurekaCredentialBindung', $this->eurekaKontobindung($this->ReadPropertyString('Konto')));
+            // Eine Cloud-Anmeldung ist kein Nachweis für einen erfolgreichen
+            // Credential-Widerruf und darf eine lokale MQTT-Sperre nie aufheben.
+            // Nur die getrennte Brokerfreigabe entsperrt den mTLS-Transport.
+        }
+        $this->WriteAttributeString('LetzterFehler', '');
+        $this->WriteAttributeInteger('WarteBis', 0);
+        // Neue Zugangsdaten = Neuanfang für die Echtzeit: python-roborock (mqtt/session.py, MqttSessionUnauthorized) beobachtet,
+        // dass neue Anmeldedaten eine Abweisung „nicht berechtigt“ auch bei Drosselung beheben. Sonst bliebe die Echtzeit
+        // nach dem Neuanmelden bis zum Pausenende (bis 6 h) zu (Forum alsk1 144636/159, 28 h ausgesperrt).
+        $this->WriteAttributeInteger('EchtzeitPauseBis', 0);
+        $this->WriteAttributeInteger('EchtzeitPauseStufe', 0);
+        // Auch die 24-h-Sperre „Echtzeit nie verbunden“ (echtzeitSperren): Sie greift bei jedem Socket-Fehler vor der ersten
+        // Verbindung, also auch, wenn Roborock ein gesperrtes Konto abweist (Forum alsk1 144636/168: nach Neuanmelden mit
+        // 0.51.1 blieb die Echtzeit inaktiv). Liegt es wirklich am Zertifikat, sperrt der nächste Fehlversuch wieder 24 h.
+        $this->WriteAttributeInteger('EchtzeitGesperrtBis', 0);
     }
 
     /**
@@ -465,20 +774,35 @@ class RoboHubKonto extends IPSModule
     /** ROBOHUB_Abmelden($id): string — verwirft den Zugangsschlüssel. */
     public function Abmelden(): string
     {
-        $this->WriteAttributeString('Buendel', '');
-        $this->WriteAttributeString('AnmeldeVorstufe', '');
-        $this->WriteAttributeString('Geraete', '[]');
-        $this->WriteAttributeInteger('GeraeteStand', 0);
+        $widerrufFehler = false;
+        if ($this->ReadPropertyString('Hersteller') === 'eureka') {
+            $widerrufFehler = $this->eurekaKontoSynchron(function (): bool {
+                $this->eurekaSitzungLoeschen();
+                try {
+                    $this->eurekaMqttWiderrufenIntern($this->ReadAttributeString('EurekaCredentialBindung'));
+                } catch (Throwable $e) {
+                    $this->protokolliere(RoboHubText::t('Eureka MQTT credential revocation failed; local use remains blocked.'), KL_WARNING);
+                    return true;
+                }
+                return false;
+            });
+        } else {
+            $this->eurekaSitzungLoeschen();
+        }
         $this->aktualisiereStatus();
         $this->echtzeitKonfigurieren(false);
-        return $this->melde(RoboHubText::t('⏏️ Signed out — the access token was deleted. The robot instances are kept and continue after a new sign-in.'));
+        $text = RoboHubText::t('⏏️ Signed out — the access token was deleted. The robot instances are kept and continue after a new sign-in.');
+        if ($widerrufFehler) {
+            $text .= ' ' . RoboHubText::t('⚠️ The external MQTT credential could not be deleted; local use remains blocked.');
+        }
+        return $this->melde($text);
     }
 
     /** ROBOHUB_GeraeteSuchen($id): string — Geräteliste neu von der Cloud holen. */
     public function GeraeteSuchen(): string
     {
         try {
-            $geraete = $this->ladeGeraete($this->gueltigesBuendel());
+            $geraete = $this->geraeteAktuellLaden();
         } catch (Throwable $e) {
             return $this->melde('⛔ ' . $e->getMessage());
         }
@@ -533,6 +857,9 @@ class RoboHubKonto extends IPSModule
     {
         $this->WriteAttributeInteger('EchtzeitGesperrtBis', 0);
         $this->SetBuffer('DauerAusfaelle', '0');
+        if ($this->echtzeitArt() === 'eureka-mqtt') {
+            $this->SetBuffer('EurekaMqttBereitschaftRetry', '');
+        }
         if ($this->echtzeitArt() === 'websocket') {
             $this->wsZielAktualisieren();   // frische Adresse/Anmeldekopf (GARDENA, Husqvarna)
         }
@@ -569,28 +896,33 @@ class RoboHubKonto extends IPSModule
         if (!is_array($anfrage)) {
             return (string)json_encode(['ok' => false, 'fehler' => RoboHubText::t('Invalid request.')]);
         }
+        $kartenstand = null;
         try {
-            $daten = $this->bearbeite($anfrage);
-            return (string)json_encode(['ok' => true, 'daten' => $daten]);
+            $daten = $this->bearbeite($anfrage, $kartenstand);
+            $antwort = ['ok' => true, 'daten' => $daten];
         } catch (Throwable $e) {
-            return (string)json_encode([
+            $antwort = [
                 'ok'       => false,
                 'fehler'   => $e->getMessage(),
                 'warteBis' => $this->ReadAttributeInteger('WarteBis'),
                 'anmeldungNoetig' => ($e instanceof RoboHubFehler) && $e->anmeldungNoetig,
                 'offline'  => ($e instanceof RoboHubFehler) && $e->geraetOffline,
-            ]);
+            ];
         }
+        if ($kartenstand !== null) {
+            $antwort['eurekaKartenstand'] = $kartenstand;
+        }
+        return (string)json_encode($antwort);
     }
 
-    private function bearbeite(array $anfrage)
+    private function bearbeite(array $anfrage, ?array &$kartenstand)
     {
         $aktion = (string)($anfrage['Aktion'] ?? '');
         if ($aktion === 'geraete') {
             // Konfigurator: zwischengespeicherte Liste reicht, außer sie ist leer/alt.
             $stand = $this->ReadAttributeInteger('GeraeteStand');
             if (!empty($anfrage['Neu']) || $stand === 0 || time() - $stand > 3600) {
-                return $this->ladeGeraete($this->gueltigesBuendel());
+                return $this->geraeteAktuellLaden();
             }
             return json_decode((string)$this->ReadAttributeString('Geraete'), true) ?: [];
         }
@@ -602,30 +934,43 @@ class RoboHubKonto extends IPSModule
                 'echtzeit'   => (json_decode((string)$this->ReadAttributeString('Mqtt'), true)['zustand'] ?? '') === 'verbunden',
             ];
         }
+        if ($aktion === 'eurekaRaumBestaetigen') {
+            $this->eurekaAdministratorPruefen();
+        }
 
+        $kontext = $this->ReadPropertyString('Hersteller') === 'eureka' ? $this->eurekaKontoKontext() : null;
         $geraet = $this->findeGeraet((string)($anfrage['Geraet'] ?? ''));
         // Letzter vollständiger Rohstand (z. B. für die Mopp-Anhebungs-Erkennung bei Raum-Einstellungen).
         $geraet['stand'] = (array)((json_decode((string)$this->ReadAttributeString('Schnappschuss'), true) ?: [])[(string)$geraet['id']]['p'] ?? []);
         // Darstellungswunsch des Roboters für die Karte (Option „Teppiche in der Karte zeigen").
         $geraet['teppich'] = !empty($anfrage['Teppich']);
-        $buendel = $this->gueltigesBuendel();
+        $buendel = $this->gueltigesBuendel($kontext);
+        $treiber = $this->treiber($kontext);
+        $this->eurekaKontextPruefen($kontext);
         try {
             if ($aktion === 'zustand') {
-                return $this->zustandMitBlockSperre($buendel, $geraet);
+                return $this->zustandMitBlockSperre($buendel, $geraet, $treiber, $kontext);
             }
             if ($aktion === 'raeume') {
-                return $this->treiber()->karte($buendel, $geraet);
+                if (isset($anfrage['EurekaGesamtInstanz']) && $kontext !== null) {
+                    return $this->eurekaKartenAbruf($geraet, $anfrage, $kontext, $kartenstand);
+                }
+                $karte = $treiber->karte($buendel, $geraet);
+                $this->eurekaKontextPruefen($kontext);
+                return $karte;
+            }
+            if ($aktion === 'eurekaRaumBestaetigen' && $kontext !== null) {
+                return $this->eurekaKartenAbruf($geraet, $anfrage, $kontext, $kartenstand);
             }
             if ($aktion === 'kartenobjekt') {
-                $treiber = $this->treiber();
                 return method_exists($treiber, 'raumEinstellungenAusObjekt')
                     ? $treiber->raumEinstellungenAusObjekt($buendel, $geraet, (string)($anfrage['Name'] ?? '')) : [];
             }
             if ($aktion === 'livekarte') {
-                return $this->treiber()->liveKarte($buendel, $geraet + ['raeume' => (array)($anfrage['Raeume'] ?? [])]);
+                return $treiber->liveKarte($buendel, $geraet + ['raeume' => (array)($anfrage['Raeume'] ?? [])]);
             }
             if ($aktion === 'zuruecksetzen') {
-                return $this->treiber()->zuruecksetzen($buendel, $geraet, (string)($anfrage['Teil'] ?? ''));
+                return $treiber->zuruecksetzen($buendel, $geraet, (string)($anfrage['Teil'] ?? ''));
             }
             if ($aktion === 'kameraPruefen') {
                 // Nur Dreame/MOVA (Kamera über Aliyun LinkVisual); Kamera bleibt aus.
@@ -644,7 +989,10 @@ class RoboHubKonto extends IPSModule
                 return $treiber->hindernisFotos($buendel, $geraet, (array)($anfrage['Liste'] ?? []), (string)($anfrage['Schluessel'] ?? ''));
             }
             if ($aktion === 'befehl') {
-                return $this->treiber()->befehl($buendel, $geraet, (string)($anfrage['Befehl'] ?? ''), (array)($anfrage['Parameter'] ?? []));
+                if ($this->ReadPropertyString('Hersteller') === 'eureka') {
+                    return $this->eurekaBefehlGebunden($geraet, $anfrage, $kontext, $kartenstand);
+                }
+                return $treiber->befehl($buendel, $geraet, (string)($anfrage['Befehl'] ?? ''), (array)($anfrage['Parameter'] ?? []));
             }
         } catch (RoboHubFehler $e) {
             if ($aktion === 'zustand' && $e->geraetOffline) {
@@ -653,10 +1001,180 @@ class RoboHubKonto extends IPSModule
                 $this->SendDebug('Abruf', $e->getMessage(), 0);
                 throw $e;
             }
-            $this->verarbeiteFehler($e);
+            $this->verarbeiteFehler($e, $kontext);
             throw $e;
         }
         throw new RoboHubFehler(RoboHubText::t('Unknown action: %s', $aktion));
+    }
+
+    /** Konto-, Sitzung- und Gerätebindung bleiben vom letzten Check bis zum einzigen POST stabil. */
+    private function eurekaBefehlGebunden(array $geraet, array $anfrage, ?array $kontext = null, ?array &$kartenstand = null): string
+    {
+        $instanz = null;
+        if (($anfrage['Befehl'] ?? null) === 'raum' &&
+            ($anfrage['Parameter']['eurekaPartition']['schema'] ?? null) === RoboHubEurekaGesamtkarte::SCHEMA) {
+            $instanz = $anfrage['EurekaGesamtInstanz'] ?? null;
+            $this->eurekaGesamtInstanzPruefen($instanz, $geraet['id']);
+        }
+        return $this->eurekaGeraeteTransaktion($geraet, $kontext,
+            function (RoboHubEureka $treiber, array $buendel, array $aktuell, array $bindung) use ($anfrage, $instanz, &$kartenstand): string {
+                $parameter = (array)($anfrage['Parameter'] ?? []);
+                $befehl = (string)($anfrage['Befehl'] ?? '');
+                if ($befehl === 'raum') {
+                    $quelle = $anfrage['EurekaRaumQuelle'] ?? null;
+                    if (!in_array($quelle, ['Raumvariable', 'Raumschalter', 'Kachel', 'WebHook', 'Skriptfunktion'], true)) {
+                        $quelle = 'Konto';
+                    }
+                    $treiber->raumPostBefund = function (array $befund) use ($quelle): void {
+                        $this->protokolliere('Eureka Raumauftrag ' . json_encode(
+                            ['quelle' => $quelle] + $befund, JSON_THROW_ON_ERROR),
+                            $befund['cloudAngenommen'] ? KL_MESSAGE : KL_WARNING);
+                    };
+                }
+                if ($instanz !== null) {
+                    $pruefen = $treiber->vorSteuerPost;
+                    $treiber->vorSteuerPost = function () use ($pruefen, $instanz, $aktuell): void {
+                        $pruefen();
+                        $this->eurekaGesamtInstanzPruefen($instanz, $aktuell['id']);
+                    };
+                    $kartenbindungPruefen = $treiber->vorSteuerPost;
+                    $treiber->gesamtkarteAbgleichen = function (array $karte) use ($instanz, $bindung, $kartenbindungPruefen, &$kartenstand): array {
+                        $kartenbindungPruefen();
+                        return $this->eurekaKartenFreigaben($instanz, $bindung, $karte, null, $kartenstand);
+                    };
+                }
+                return $treiber->befehl($buendel, $aktuell, $befehl, $parameter);
+            }, $instanz, $kartenstand);
+    }
+
+    private function eurekaKartenAbruf(array $geraet, array $anfrage, array $kontext, ?array &$kartenstand): array
+    {
+        $instanz = $anfrage['EurekaGesamtInstanz'] ?? null;
+        $this->eurekaGesamtInstanzPruefen($instanz, $geraet['id']);
+        return $this->eurekaGeraeteTransaktion($geraet, $kontext,
+            function (RoboHubEureka $treiber, array $buendel, array $aktuell, array $bindung) use ($anfrage, $instanz, &$kartenstand): array {
+                $karte = $treiber->gesamtkarte($buendel, $aktuell, true);
+                ($treiber->vorSteuerPost)(); // Dieselbe Prüfung von Sitzung und Gerät wie unmittelbar vor einem Steuer-POST.
+                $this->eurekaGesamtInstanzPruefen($instanz, $aktuell['id']);
+                $eingabe = $anfrage['Aktion'] === 'eurekaRaumBestaetigen' ? $anfrage : null;
+                // Bei einem Bestätigungsfehler soll die bereits abgeglichene Karte trotzdem mit zurück.
+                $daten = $this->eurekaKartenFreigaben($instanz, $bindung, $karte, $eingabe, $kartenstand);
+                $kartenstand = null;
+                return $daten;
+            }, $instanz, $kartenstand);
+    }
+
+    private function eurekaGesamtInstanzPruefen(mixed $instanz, string $deviceId): void
+    {
+        if (!is_int($instanz) || $this->eurekaDiagnoseZiel($instanz) !== $deviceId ||
+            IPS_GetProperty($instanz, 'EurekaGesamtkarte') !== true) {
+            throw new RoboHubFehler('Eureka: Gesamtkartenabruf ist für diese Geräteinstanz nicht freigegeben.');
+        }
+    }
+
+    private function eurekaKartenFreigaben(int $instanz, array $kontext, array $karte, ?array $eingabe, ?array &$kartenstand): array
+    {
+        $daten = json_decode($this->ReadAttributeString('EurekaKartenFreigaben'), true) ?: [];
+        $alt = $daten[$instanz] ?? [];
+        $stand = RoboHubEurekaGesamtkarte::zuordnung($karte, ($alt['konto'] ?? null) === $kontext[1] ? $alt : []);
+        $speichern = function (array $stand) use (&$daten, $instanz, $kontext): void {
+            $neu = $stand + ['konto' => $kontext[1]];
+            if (($daten[$instanz] ?? null) !== $neu) {
+                $daten[$instanz] = $neu;
+                $this->WriteAttributeString('EurekaKartenFreigaben', json_encode($daten, JSON_THROW_ON_ERROR));
+            }
+        };
+        // Beobachtete Änderungen entziehen alte Freigaben auch bei einem veralteten Formular.
+        $speichern($stand);
+        try {
+            if ($eingabe !== null) {
+                if (!is_string($eingabe['Ansicht'] ?? null) || !is_int($eingabe['Raum'] ?? null) ||
+                    !is_string($eingabe['Name'] ?? null)) {
+                    throw new RoboHubFehler('Eureka: Ungültige Raumbestätigung.');
+                }
+                $neu = RoboHubEurekaGesamtkarte::bestaetigen($karte, $stand,
+                    $eingabe['Ansicht'], $eingabe['Raum'], $eingabe['Name']);
+                $speichern($neu);
+                $stand = $neu;
+            }
+        } finally {
+            $kartenstand = ['raeume' => array_map(static fn(array $raum): string => $raum['name'], $stand['raeume']),
+                'eurekaPartition' => RoboHubEurekaGesamtkarte::auswahl($stand),
+                'eurekaKarte' => ['ansicht' => $stand['ansicht']] +
+                    array_intersect_key($karte, array_flip(['houseId', 'kartenname', 'labels', 'vorschau'])),
+            ] + array_intersect_key($karte, array_flip(['bild', 'marken', 'format']));
+        }
+        return $kartenstand;
+    }
+
+    /** Gemeinsame Sperren und Bindungsprüfung für Lesungen, Bestätigungen und Versand. */
+    private function eurekaGeraeteTransaktion(array $geraet, ?array $kontext, callable $aktion, ?int $gesamtInstanz, ?array &$kartenstand): mixed
+    {
+        $geraeteSem = 'RoboHubEureka_Geraet_' . hash('sha256', (string)$geraet['id']);
+        $kontoSem = 'RoboHubKonto_' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($geraeteSem, 1)) {
+            throw new RoboHubFehler('Eureka: Gerät ist belegt; kein Versand.');
+        }
+        $kontoGesperrt = false;
+        try {
+            $kontoGesperrt = IPS_SemaphoreEnter($kontoSem, 10000);
+            if (!$kontoGesperrt) {
+                throw new RoboHubFehler('Eureka: Kontositzung ist belegt; kein Versand.');
+            }
+            $kontext ??= $this->eurekaKontoKontext();
+            $this->eurekaKontextPruefen($kontext);
+            $aktuell = $this->findeGeraet((string)$geraet['id'], false);
+            foreach (['id', 'modell', 'roh'] as $feld) {
+                if (($aktuell[$feld] ?? null) !== ($geraet[$feld] ?? null)) {
+                    throw new RoboHubFehler('Eureka: Gerätebindung änderte sich; kein Versand.');
+                }
+            }
+            $buendelRoh = $this->ReadAttributeString('Buendel');
+            $revision = $this->ReadAttributeString('BuendelRevision');
+            $bindung = $this->ReadAttributeString('EurekaCredentialBindung');
+            $buendel = json_decode((string)$buendelRoh, true);
+            if (!is_array($buendel) || $revision === '' || $bindung === '' || $bindung !== $kontext[1]) {
+                throw new RoboHubFehler('Eureka: Kontositzung fehlt; kein Versand.');
+            }
+            $aktuell['stand'] = $geraet['stand'] ?? [];
+            // Unter der Kontosperre keine verschachtelte Rotation: Bei 401
+            // endet der Versuch ohne POST-Wiederholung; der reguläre Timer rotiert später.
+            $treiber = $this->treiberNeu();
+            $treiber->beiUnauthorized = null;
+            $treiber->vorSteuerPost = function () use ($buendelRoh, $revision, $bindung, $aktuell, $kontext): void {
+                $this->eurekaKontextPruefen($kontext);
+                if (!hash_equals($buendelRoh, $this->ReadAttributeString('Buendel')) ||
+                    !hash_equals($revision, $this->ReadAttributeString('BuendelRevision')) ||
+                    !hash_equals($bindung, $this->ReadAttributeString('EurekaCredentialBindung'))) {
+                    throw new RoboHubFehler('Eureka: Kontositzung änderte sich; kein Versand.');
+                }
+                $nochAktuell = $this->findeGeraet((string)$aktuell['id'], false);
+                foreach (['id', 'modell', 'roh'] as $feld) {
+                    if (($nochAktuell[$feld] ?? null) !== ($aktuell[$feld] ?? null)) {
+                        throw new RoboHubFehler('Eureka: Gerätebindung änderte sich; kein Versand.');
+                    }
+                }
+            };
+            try {
+                $ergebnis = $aktion($treiber, $buendel, $aktuell, $kontext);
+            } catch (RoboHubFehler $e) {
+                if ($gesamtInstanz !== null && $e->getCode() === RoboHubEurekaGesamtkarte::ETAGENWECHSEL) {
+                    ($treiber->vorSteuerPost)();
+                    $daten = json_decode($this->ReadAttributeString('EurekaKartenFreigaben'), true) ?: [];
+                    unset($daten[$gesamtInstanz]);
+                    $this->WriteAttributeString('EurekaKartenFreigaben', json_encode($daten, JSON_THROW_ON_ERROR));
+                    $kartenstand = [];
+                }
+                throw $e;
+            }
+            $this->eurekaKontextPruefen($kontext);
+            return $ergebnis;
+        } finally {
+            if ($kontoGesperrt) {
+                IPS_SemaphoreLeave($kontoSem);
+            }
+            IPS_SemaphoreLeave($geraeteSem);
+        }
     }
 
     // -----------------------------------------------------------------
@@ -679,6 +1197,22 @@ class RoboHubKonto extends IPSModule
                 'VerifyCertificate' => true,   // nie abschalten (Verbund-Regel, anders als manche Fremdmodule)
                 'Type'              => 0,
             ]);
+        }
+        if ($this->echtzeitArt() === 'eureka-mqtt') {
+            $bindung = $this->ReadAttributeString('EurekaCredentialBindung');
+            if (!$this->ReadPropertyBoolean('Echtzeit') || !$this->ReadAttributeBoolean('EurekaCredentialVorhanden') ||
+                $this->ReadAttributeString('Buendel') === '' || $bindung !== $this->eurekaKontoKontext()[1] ||
+                $this->ReadAttributeBoolean('EurekaMqttLokalGesperrt') || $this->ReadAttributeInteger('EchtzeitGesperrtBis') > time()) {
+                return (string)json_encode(['Open' => false]);
+            }
+            try {
+                $profil = RoboHubEurekaCredentialStore::ausUmgebung()->transportProfil($bindung);
+                $soll = RoboHubEurekaMqtt::socketKonfiguration($profil);
+                $soll['Open'] = true;
+                return (string)json_encode($soll);
+            } catch (Throwable $e) {
+                return (string)json_encode(['Open' => false]);
+            }
         }
         $an = $this->ReadPropertyBoolean('Echtzeit') && $this->ReadAttributeString('Buendel') !== ''
             && $this->ReadAttributeInteger('EchtzeitGesperrtBis') <= time() && $this->ReadAttributeInteger('EchtzeitPauseBis') <= time();
@@ -716,6 +1250,10 @@ class RoboHubKonto extends IPSModule
     /** Client Socket nach Bedarf (um)konfigurieren; $neuVerbinden erzwingt Trennen + Verbinden. */
     private function echtzeitKonfigurieren(bool $neuVerbinden): void
     {
+        if ($this->echtzeitArt() === 'eureka-mqtt') {
+            $this->eurekaSocketKonfigurieren($neuVerbinden);
+            return;
+        }
         $eltern = (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0);
         if ($eltern <= 0) {
             $this->mqttStand(['zustand' => 'fehlt']);
@@ -733,12 +1271,21 @@ class RoboHubKonto extends IPSModule
         $soll = json_decode($this->GetConfigurationForParent(), true);
         $offen = $ws ? 'Active' : 'Open';
         $ist = json_decode((string)IPS_GetConfiguration($eltern), true) ?: [];
-        // Store-Review 2026: Feste Einstellungen (TLS, Zertifikat) kommen über GetConfigurationForParent und werden nur beim
+        // Feste Einstellungen (TLS, Zertifikat) kommen über GetConfigurationForParent und werden nur beim
         // ersten Einrichten dieser Verbindungsinstanz gesetzt; danach schreibt RoboHub nur noch die veränderlichen Werte.
         // Auch bei anderer Wurzel (Konto auf anderen Hersteller umgestellt, z. B. Roborock an einem Socket mit Dreames Wurzel).
-        $wurzel = $ws ? '' : md5((string)($soll['CertificateAuthority'] ?? ''));
+        // Bei mTLS muss auch ein rotiertes Clientzertifikat die einmalige feste
+        // Socket-Konfiguration erneuern. Der Private Key selbst wird nie gehasht
+        // oder in einem Attribut abgelegt; seine Zugehörigkeit prüft der Store.
+        $wurzel = $ws ? '' : hash('sha256', (string)($soll['CertificateAuthority'] ?? '') . '|' .
+            (string)($soll['Certificate'] ?? ''));
         $erstmals = $this->ReadAttributeInteger('ElternEingerichtet') !== $eltern || (!$ws && $this->ReadAttributeString('ElternWurzel') !== $wurzel);
         $veraenderlich = $ws ? ['Active', 'URL', 'Headers'] : ['Open', 'Host', 'Port'];
+        if (!$ws && $this->ReadAttributeString('LetzterHersteller') === 'eureka' && $this->eurekaMqttParentExklusiv($eltern)) {
+            // Beim Herstellerwechsel darf derselbe Socket die alte mTLS-Identität nicht weiterverwenden.
+            $soll += ['UseCertificate' => false, 'Certificate' => '', 'PrivateKey' => ''];
+            $veraenderlich = array_merge($veraenderlich, ['UseCertificate', 'Certificate', 'PrivateKey']);
+        }
         $schreiben = [];
         foreach ($soll as $k => $v) {
             if (($erstmals || in_array($k, $veraenderlich, true)) && ($ist[$k] ?? null) != $v) {
@@ -794,6 +1341,10 @@ class RoboHubKonto extends IPSModule
         $this->SetTimerInterval('Verbindung', 0);
         $this->verbindungSicherstellen();
         $this->elternBeobachten();
+        if ($this->echtzeitArt() === 'eureka-mqtt') {
+            $this->eurekaVerbindungPruefen();
+            return;
+        }
         // SUITE.md Stolperstein 27: Ein Client Socket / WebSocket Client im Fehlerstatus verbindet sich
         // nicht zuverlässig selbst neu — dann schaltet RoboHub ihn selbst aus und wieder an.
         $fehler = $this->elternImFehler();
@@ -858,7 +1409,7 @@ class RoboHubKonto extends IPSModule
         }
     }
 
-    /** 'mqtt' (Dreame/MOVA über Client Socket), 'websocket' (WebSocket Client) oder '' (keine Konto-Echtzeit). */
+    /** 'mqtt', 'eureka-mqtt' (mTLS), 'websocket' oder '' (keine Konto-Echtzeit). */
     private function echtzeitArt(): string
     {
         $t = $this->treiber();
@@ -871,7 +1422,7 @@ class RoboHubKonto extends IPSModule
     private function elternModul(): string
     {
         $art = $this->echtzeitArt();
-        return $art === 'websocket' ? self::WS_CLIENT : ($art === 'mqtt' ? self::CLIENT_SOCKET : self::VIRTUAL_IO);
+        return $art === 'websocket' ? self::WS_CLIENT : (in_array($art, ['mqtt', 'eureka-mqtt'], true) ? self::CLIENT_SOCKET : self::VIRTUAL_IO);
     }
 
     /** WebSocket-Ziel vom Treiber holen und im Puffer ablegen; true, wenn es sich geändert hat. */
@@ -1004,12 +1555,509 @@ class RoboHubKonto extends IPSModule
         $this->SetTimerInterval('MqttPing', (self::MQTT_KEEPALIVE - 10) * 1000);
     }
 
-    private function mqttSenden(string $bytes): void
+    private function eurekaMqttTransport(): array
+    {
+        return json_decode($this->GetBuffer('EurekaMqttTransport'), true) ?: [];
+    }
+
+    private function eurekaMqttTransportMerken(array $transport): void
+    {
+        $this->SetBuffer('EurekaMqttTransport', (string)json_encode($transport));
+    }
+
+    private function eurekaSocketKonfigurieren(bool $neuVerbinden): void
+    {
+        $eltern = (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0);
+        if (!$this->eurekaMqttParentExklusiv($eltern)) {
+            $this->SetBuffer('EurekaMqttTransport', '');
+            $this->eurekaMqttSitzungVerwerfen();
+            $this->mqttStand(['zustand' => 'fehlt']);
+            if ($this->ReadPropertyBoolean('Echtzeit') && $this->ReadAttributeString('Buendel') !== '') {
+                $this->eurekaMqttBereitschaftPlanen();
+            }
+            return;
+        }
+        $soll = $this->eurekaSocketSoll();
+        $alt = $this->eurekaMqttTransport();
+        $ziel = $this->eurekaSocketZiel($eltern, $soll);
+        $gleichesZiel = ($alt['ziel'] ?? null) === $ziel;
+        if ($gleichesZiel && !$neuVerbinden &&
+            (in_array($alt['phase'], ['ausstehend', 'neustart'], true) || $this->eurekaSocketEntspricht($eltern, $soll))) {
+            return;
+        }
+        if (!$gleichesZiel) {
+            $this->SetBuffer('EurekaMqttBereitschaftRetry', '');
+        }
+        $generation = bin2hex(random_bytes(16));
+        $this->eurekaMqttTransportMerken(['generation' => $generation, 'parent' => $eltern,
+            'ziel' => $ziel, 'phase' => 'ausstehend', 'offen' => $soll['Open'], 'geschlossen' => false]);
+        $this->eurekaMqttSitzungVerwerfen();
+        $this->SetTimerInterval('Verbindung', 0);
+        $stand = $soll['Open'] ? ['zustand' => 'verbinde', 'host' => $soll['Host'] . ':' . $soll['Port']] : ['zustand' => 'aus'];
+        $this->mqttStand($stand);
+
+        // Socket-ApplyChanges läuft außerhalb des Kontomoduls. Das Skript
+        // bestätigt das Schließen und die vollständige Übernahme getrennt.
+        $aufruf = 'ROBOHUB_EurekaSocketAuftrag(' . $this->InstanceID . ', ' . var_export($generation, true) . ', ';
+        $sem = var_export('RoboHubEureka_Socket_' . $eltern, true);
+        $skript = 'if (!IPS_SemaphoreEnter(' . $sem . ', 10000)) { ' . $aufruf . '"fehler"); return; }'
+            . 'try { if (!' . $aufruf . '"start")) { return; }'
+            . 'if (!@IPS_SetProperty(' . $eltern . ', "Open", false) || !@IPS_ApplyChanges(' . $eltern . ') || !'
+            . $aufruf . '"geschlossen")) { ' . $aufruf . '"fehler"); return; }';
+        $skript .= 'if (!' . $aufruf . '"konfigurieren") || !@IPS_ApplyChanges(' . $eltern . ')) { '
+            . $aufruf . '"fehler"); return; }';
+        $skript .= $aufruf . '"fertig"); } catch (Throwable $e) { ' . $aufruf . '"fehler"); } finally { IPS_SemaphoreLeave(' . $sem . '); }';
+        if (IPS_RunScriptText($skript) === false) {
+            $this->EurekaSocketAuftrag($generation, 'fehler');
+        }
+        $aktuell = $this->eurekaMqttTransport();
+        if ($soll['Open'] && ($aktuell['generation'] ?? null) === $generation && $aktuell['phase'] === 'ausstehend') {
+            $this->SetTimerInterval('Verbindung', 1000);
+        }
+    }
+
+    /** Rückmeldung des Socket-Skripts für genau den aktuell beauftragten Transport. */
+    public function EurekaSocketAuftrag(string $Generation, string $Phase): bool
+    {
+        $transport = $this->eurekaMqttTransport();
+        if (($transport['generation'] ?? '') !== $Generation || ($transport['phase'] ?? '') !== 'ausstehend' ||
+            !$this->eurekaMqttParentExklusiv($transport['parent'])) {
+            return false;
+        }
+        $eltern = $transport['parent'];
+        $soll = $this->eurekaSocketSoll();
+        if ($transport['ziel'] !== $this->eurekaSocketZiel($eltern, $soll)) {
+            return false;
+        }
+        if ($Phase === 'start') {
+            return !$transport['geschlossen'];
+        }
+        if ($Phase === 'geschlossen') {
+            if ((IPS_GetInstance($eltern)['InstanceStatus'] ?? null) === IS_ACTIVE ||
+                !$this->eurekaSocketEntspricht($eltern, ['Open' => false])) {
+                return false;
+            }
+            $transport['geschlossen'] = true;
+            $this->eurekaMqttTransportMerken($transport);
+            return true;
+        }
+        if ($Phase === 'konfigurieren') {
+            if (!$transport['geschlossen'] || (IPS_GetInstance($eltern)['InstanceStatus'] ?? null) === IS_ACTIVE ||
+                !$this->eurekaSocketEntspricht($eltern, ['Open' => false])) {
+                return false;
+            }
+            // Zertifikat und Schlüssel bleiben aus dem Text des Socket-Skripts heraus.
+            foreach ($soll as $name => $wert) {
+                if ($name !== 'Open' && !@IPS_SetProperty($eltern, $name, $wert)) {
+                    return false;
+                }
+            }
+            return !$soll['Open'] || @IPS_SetProperty($eltern, 'Open', true);
+        }
+        if ($Phase === 'fertig') {
+            if ($transport['geschlossen'] && $this->eurekaSocketEntspricht($eltern, $soll)) {
+                $transport['phase'] = $transport['offen'] ? 'bereit' : 'aus';
+                $this->eurekaMqttTransportMerken($transport);
+                if ($transport['offen'] && !$this->eurekaMqttBudgetErschoepft()) {
+                    $this->SetTimerInterval('Verbindung', 1);
+                }
+                return true;
+            }
+        } elseif ($Phase !== 'fehler') {
+            return false;
+        }
+        $this->eurekaMqttTransportFehlgeschlagen($Generation, 'fehler', 'Eureka: Socket-Konfiguration wurde nicht übernommen.');
+        return false;
+    }
+
+    private function eurekaSocketSoll(): array
+    {
+        $soll = json_decode($this->GetConfigurationForParent(), true);
+        return empty($soll['Open'])
+            ? ['Open' => false, 'UseCertificate' => false, 'Certificate' => '', 'PrivateKey' => '']
+            : $soll;
+    }
+
+    private function eurekaSocketZiel(int $eltern, array $soll): string
+    {
+        unset($soll['PrivateKey']);
+        return hash('sha256', json_encode([$eltern, $this->eurekaKontoKontext(), $soll], JSON_THROW_ON_ERROR));
+    }
+
+    private function eurekaSocketEntspricht(int $eltern, array $soll): bool
+    {
+        $ist = json_decode(IPS_GetConfiguration($eltern), true) ?: [];
+        foreach ($soll as $name => $wert) {
+            if (($ist[$name] ?? null) !== $wert) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private function eurekaVerbindungPruefen(): void
+    {
+        $transport = $this->eurekaMqttTransport();
+        if ($transport !== [] && $transport['parent'] !== (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0)) {
+            $this->eurekaSocketKonfigurieren(false);
+            return;
+        }
+        if ($this->eurekaMqttBudgetErschoepft()) {
+            return;
+        }
+        switch ($transport['phase'] ?? '') {
+            case 'benutzt':
+                $sitzung = json_decode($this->GetBuffer('EurekaMqttSitzung'), true) ?: [];
+                if (($sitzung['zustand'] ?? '') === 'bereit') {
+                    break;
+                }
+                $restMs = (int)ceil(($transport['handshakeBis'] - microtime(true)) * 1000);
+                if ($restMs > 0) {
+                    $this->SetTimerInterval('Verbindung', $restMs);
+                } else {
+                    $this->eurekaMqttTransportFehlgeschlagen($transport['generation'], 'fehler', 'Eureka: MQTT-Handshake ohne Antwort.');
+                }
+                break;
+            case 'ausstehend':
+                if ($transport['offen']) {
+                    $this->eurekaMqttBereitschaftPlanen();
+                }
+                break;
+            case 'bereit':
+                if ($this->eurekaMqttParentBereit($transport['parent'])) {
+                    $this->eurekaMqttAnmelden();
+                    break;
+                }
+                if ($this->elternImFehler()) {
+                    $this->eurekaMqttTransportFehlgeschlagen($transport['generation'], 'getrennt', 'Eureka: MQTT-Transport ist nicht aktiv.');
+                    break;
+                }
+                $this->eurekaMqttBereitschaftPlanen();
+                break;
+            default:
+                $this->eurekaSocketKonfigurieren(($transport['phase'] ?? '') === 'neustart');
+        }
+    }
+
+    private function eurekaMqttSitzungVerwerfen(): void
+    {
+        $this->SetBuffer('EurekaMqttSitzung', '');
+        $this->SetBuffer('MqttEingang', '');
+        $this->SetTimerInterval('MqttPing', 0);
+    }
+
+    private function eurekaMqttTransportFehlgeschlagen(string $generation, string $zustand, string $text): void
+    {
+        $transport = $this->eurekaMqttTransport();
+        if (($transport['generation'] ?? null) !== $generation || ($transport['phase'] ?? '') === 'neustart') {
+            return;
+        }
+        $transport['phase'] = 'neustart';
+        $this->eurekaMqttTransportMerken($transport);
+        $this->eurekaMqttSitzungVerwerfen();
+        $this->mqttStand(['zustand' => $zustand, 'text' => $text]);
+        if ($transport['offen']) {
+            $this->eurekaMqttBereitschaftPlanen();
+        }
+    }
+
+    private function eurekaMqttAnmelden(): void
+    {
+        $eltern = (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0);
+        if ($this->eurekaMqttBudgetErschoepft() || !$this->eurekaMqttParentBereit($eltern)) {
+            return;
+        }
+        $transport = $this->eurekaMqttTransport();
+        $generation = $transport['generation'];
+        // CONNECT wird vor dem Versand beansprucht, auch bei synchronen Rückrufen.
+        $sem = 'RoboHubEureka_Socket_' . $eltern;
+        if (!IPS_SemaphoreEnter($sem, 1)) {
+            if ($transport === $this->eurekaMqttTransport()) {
+                $this->SetTimerInterval('Verbindung', 1000);
+            }
+            return;
+        }
+        try {
+            if ($transport !== $this->eurekaMqttTransport() || $transport['phase'] !== 'bereit') {
+                return;
+            }
+            try {
+                $bindung = $this->ReadAttributeString('EurekaCredentialBindung');
+                $profil = RoboHubEurekaCredentialStore::ausUmgebung()->transportProfil($bindung);
+                $geraete = $this->eurekaMqttGeraete();
+                $subscribeId = (int)$this->GetBuffer('EurekaMqttSubscribeId') % 65535 + 1;
+                $mqtt = new RoboHubEurekaMqtt($subscribeId);
+                $mqtt->geraeteBinden($geraete);
+                $connect = $mqtt->beginnen((string)$profil['clientId']);
+                if ($transport !== $this->eurekaMqttTransport() || !$this->eurekaMqttParentBereit($eltern)) {
+                    return;
+                }
+                $this->SetBuffer('EurekaMqttSubscribeId', (string)$subscribeId);
+                $transport['phase'] = 'benutzt';
+                $transport['handshakeBis'] = microtime(true) + 10;
+                $this->eurekaMqttTransportMerken($transport);
+                $sitzung = [
+                    'version' => 1, 'generation' => $generation, 'parent' => $eltern,
+                    'bindung' => $bindung, 'konto' => $this->eurekaKontoKontext(), 'zustand' => $mqtt->sitzungszustand(),
+                    'subscribeId' => $subscribeId, 'suback' => $mqtt->erwarteteSubackId(), 'geraete' => $this->eurekaMqttGeraeteListe($geraete),
+                ];
+                $verbinde = (string)json_encode($sitzung, JSON_THROW_ON_ERROR);
+                $this->SetBuffer('EurekaMqttSitzung', $verbinde);
+                $this->SetTimerInterval('Verbindung', 10000);
+                $this->mqttStand(['zustand' => 'verbinde']);
+            } catch (Throwable $e) {
+                $this->eurekaMqttTransportFehlgeschlagen($generation, 'fehler', 'Eureka: MQTT-Anmeldung lokal gesperrt oder unvollständig.');
+                return;
+            }
+            if ($transport === $this->eurekaMqttTransport() && !$this->mqttSenden($connect) &&
+                $verbinde === $this->GetBuffer('EurekaMqttSitzung')) {
+                $this->eurekaMqttTransportFehlgeschlagen($generation, 'fehler', 'Eureka: MQTT-CONNECT konnte nicht sicher gesendet werden.');
+            }
+        } finally {
+            IPS_SemaphoreLeave($sem);
+        }
+    }
+
+    /** Strikte Geräte-/Produktbindung aus der aktuell gespeicherten Kontoliste. */
+    private function eurekaMqttGeraete(): array
+    {
+        $bindung = [];
+        foreach (json_decode((string)$this->ReadAttributeString('Geraete'), true) ?: [] as $g) {
+            if (!is_array($g)) {
+                throw new RoboHubFehler('Eureka: MQTT-Gerätebindung ist unvollständig.');
+            }
+            try {
+                RoboHubEurekaProtokoll::pruefeZuordnung($g, RoboHubEurekaProtokoll::E20_ZUORDNUNGEN);
+            } catch (Throwable $e) {
+                continue; // erkannte, aber nicht unterstützte Eureka-Modelle niemals abonnieren
+            }
+            $id = is_array($g) ? ($g['id'] ?? null) : null;
+            $produkt = is_array($g) ? ($g['roh']['product']['productId'] ?? null) : null;
+            if ((!is_string($id) && !is_int($id)) || !is_string($produkt) || $produkt === '' || isset($bindung[(string)$id])) {
+                throw new RoboHubFehler('Eureka: MQTT-Gerätebindung ist unvollständig.');
+            }
+            $bindung[(string)$id] = $produkt;
+        }
+        if ($bindung === []) {
+            throw new RoboHubFehler('Eureka: MQTT-Gerätebindung fehlt.');
+        }
+        return $bindung;
+    }
+
+    private function eurekaMqttGeraeteListe(array $geraete): array
+    {
+        $liste = [];
+        foreach ($geraete as $id => $produkt) {
+            $liste[] = ['id' => (string)$id, 'produkt' => (string)$produkt];
+        }
+        usort($liste, static fn(array $a, array $b): int => strcmp($a['id'], $b['id']));
+        return $liste;
+    }
+
+    private function eurekaMqttGeraeteAusListe(array $liste): array
+    {
+        $aus = [];
+        foreach ($liste as $g) {
+            if (!is_array($g) || !is_string($g['id'] ?? null) || !is_string($g['produkt'] ?? null) || isset($aus[$g['id']])) {
+                throw new RoboHubFehler('Eureka: MQTT-Sitzungsbindung ist ungültig.');
+            }
+            $aus[$g['id']] = $g['produkt'];
+        }
+        return $aus;
+    }
+
+    private function eurekaMqttPaket(array $paket): void
+    {
+        $roh = $this->GetBuffer('EurekaMqttSitzung');
+        $transport = $this->eurekaMqttTransport();
+        if ($roh === '' || ($transport['phase'] ?? '') !== 'benutzt') {
+            return;
+        }
+        $erwarteterPuffer = $roh;
+        try {
+            $s = json_decode($roh, true, 8, JSON_THROW_ON_ERROR);
+            if (!is_array($s) || ($s['version'] ?? null) !== 1 ||
+                ($s['generation'] ?? null) !== $transport['generation'] ||
+                ($s['konto'] ?? null) !== $this->eurekaKontoKontext() ||
+                ($s['parent'] ?? null) !== (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0) ||
+                !is_string($s['bindung'] ?? null) || !hash_equals($this->ReadAttributeString('EurekaCredentialBindung'), $s['bindung'])) {
+                throw new RoboHubFehler('Eureka: MQTT-Sitzung ist ungültig.');
+            }
+            $geraete = $this->eurekaMqttGeraeteAusListe((array)($s['geraete'] ?? []));
+            if ($this->eurekaMqttGeraeteListe($geraete) !== $this->eurekaMqttGeraeteListe($this->eurekaMqttGeraete())) {
+                throw new RoboHubFehler('Eureka: MQTT-Gerätebindung hat sich geändert.');
+            }
+            $zustand = (string)($s['zustand'] ?? '');
+            $erwartet = ($paket['typ'] === RoboHubMqtt::CONNACK && $zustand === 'warte-connack') ||
+                ($paket['typ'] === RoboHubMqtt::SUBACK && $zustand === 'warte-suback') ||
+                ($paket['typ'] === RoboHubMqtt::PUBLISH && $zustand === 'bereit');
+            if ($zustand === 'bereit' && $paket['typ'] === RoboHubMqtt::PINGRESP && $paket['body'] === '') {
+                $this->mqttStand(['lebenszeichen' => time()]);
+                return;
+            }
+            if (!$erwartet) {
+                // Verspätete Kontrollpakete einer alten Stromgeneration
+                // dürfen eine neuere oder bereits fertige Sitzung nicht ändern.
+                return;
+            }
+            if ($paket['typ'] === RoboHubMqtt::SUBACK && strlen($paket['body']) >= 3 &&
+                unpack('n', $paket['body'])[1] !== ($s['suback'] ?? null)) {
+                return; // Paketkennung gehört zu einem früheren SUBSCRIBE.
+            }
+            $this->mqttStand(['lebenszeichen' => time()]);
+            if ($paket['typ'] === RoboHubMqtt::PUBLISH) {
+                $this->eurekaMqttDiagnoseErfassen($paket, $geraete);
+            }
+            $mqtt = new RoboHubEurekaMqtt((int)($s['subscribeId'] ?? 0));
+            $mqtt->wiederherstellen($geraete, (string)($s['zustand'] ?? ''), is_int($s['suback'] ?? null) ? $s['suback'] : null);
+            $ergebnis = $mqtt->paket($paket, time());
+            if ($paket['typ'] === RoboHubMqtt::PUBLISH && $ergebnis['daten'] === null) {
+                return; // Verworfenes Nutzdatentelegramm: nur das Transport-Lebenszeichen zählt.
+            }
+            $s['zustand'] = $mqtt->sitzungszustand();
+            $s['suback'] = $mqtt->erwarteteSubackId();
+            if (!hash_equals($roh, $this->GetBuffer('EurekaMqttSitzung'))) {
+                return; // synchrone Rückmeldung gehört bereits einer neueren Generation
+            }
+            $neu = (string)json_encode($s, JSON_THROW_ON_ERROR);
+            $erwarteterPuffer = $neu;
+            $this->SetBuffer('EurekaMqttSitzung', $neu);
+            foreach ($ergebnis['ausgehend'] as $bytes) {
+                // Zustand vor dem Versand persistiert: ein synchroner SUBACK sieht warte-suback.
+                if (!$this->mqttSenden($bytes)) {
+                    throw new RoboHubFehler('Eureka: MQTT-SUBSCRIBE konnte nicht sicher gesendet werden.');
+                }
+            }
+            if ($neu !== $this->GetBuffer('EurekaMqttSitzung') || $transport !== $this->eurekaMqttTransport()) {
+                return;
+            }
+            if ($paket['typ'] === RoboHubMqtt::SUBACK && $mqtt->sitzungszustand() === 'bereit') {
+                $this->WriteAttributeBoolean('EchtzeitJeVerbunden', true);
+                $this->neuVerbindenErfolgreich();
+                $this->SetBuffer('EurekaMqttBereitschaftRetry', '');
+                $this->SetTimerInterval('Verbindung', 0);
+                $this->SetTimerInterval('MqttPing', (RoboHubEurekaMqtt::KEEPALIVE - 10) * 1000);
+                $this->mqttStand(['zustand' => 'verbunden', 'seit' => time(), 'text' => '',
+                    'topics' => count($geraete), 'lebenszeichen' => time()]);
+            }
+            if (is_array($ergebnis['daten'])) {
+                $daten = $ergebnis['daten'];
+                $id = (string)($daten['geraet'] ?? '');
+                unset($daten['geraet']);
+                $this->SendDataToChildren((string)json_encode([
+                    'DataID' => self::DATA_ZUM_KIND, 'Geraet' => $id, 'Daten' => $daten,
+                ]));
+                if ($transport !== $this->eurekaMqttTransport()) {
+                    return;
+                }
+                $stand = json_decode((string)$this->ReadAttributeString('Mqtt'), true) ?: [];
+                $this->mqttStand(['letzte' => time(), 'lebenszeichen' => time(), 'anzahl' => (int)($stand['anzahl'] ?? 0) + 1]);
+            }
+        } catch (Throwable $e) {
+            if ($erwarteterPuffer === $this->GetBuffer('EurekaMqttSitzung')) {
+                $this->eurekaMqttTransportFehlgeschlagen($transport['generation'], 'fehler',
+                    'Eureka: MQTT-Sitzung oder Statusmeldung wurde sicher verworfen.');
+            }
+        }
+    }
+
+    private function eurekaMqttParentBereit(int $eltern): bool
+    {
+        $transport = $this->eurekaMqttTransport();
+        if (($transport['phase'] ?? '') !== 'bereit' || $transport['parent'] !== $eltern ||
+            !$this->eurekaMqttParentExklusiv($eltern) ||
+            (IPS_GetInstance($eltern)['InstanceStatus'] ?? null) !== IS_ACTIVE) {
+            return false;
+        }
+        $soll = json_decode($this->GetConfigurationForParent(), true);
+        return $soll['Open'] && $transport['ziel'] === $this->eurekaSocketZiel($eltern, $soll) &&
+            $this->eurekaSocketEntspricht($eltern, $soll);
+    }
+
+    private function eurekaMqttParentExklusiv(int $eltern): bool
+    {
+        if ($eltern <= 0 || $eltern !== $this->ReadAttributeInteger('MqttEltern') ||
+            $eltern !== (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0) ||
+            (IPS_GetInstance($eltern)['ModuleInfo']['ModuleID'] ?? '') !== self::CLIENT_SOCKET) {
+            return false;
+        }
+        foreach (IPS_GetInstanceList() as $id) {
+            if ($id !== $this->InstanceID && (int)(IPS_GetInstance($id)['ConnectionID'] ?? 0) === $eltern) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private function eurekaMqttBudgetErschoepft(): bool
+    {
+        return (int)$this->GetBuffer('EurekaMqttBereitschaftRetry') > self::EUREKA_MQTT_BEREITSCHAFT_RETRIES;
+    }
+
+    private function eurekaMqttBereitschaftPlanen(): void
+    {
+        if ($this->eurekaMqttBudgetErschoepft()) {
+            return;
+        }
+        $versuche = (int)$this->GetBuffer('EurekaMqttBereitschaftRetry') + 1;
+        $this->SetBuffer('EurekaMqttBereitschaftRetry', (string)$versuche);
+        $this->SetTimerInterval('Verbindung',
+            $versuche <= self::EUREKA_MQTT_BEREITSCHAFT_RETRIES ? (2 ** ($versuche - 1)) * 1000 : 0);
+    }
+
+    private function eurekaMqttDiagnoseZustand(): array
+    {
+        return RoboHubEurekaMqttDiagnose::zustand(
+            json_decode((string)$this->ReadAttributeString('EurekaMqttDiagnose'), true)
+        );
+    }
+
+    private function eurekaAdministratorPruefen(): void
     {
         try {
-            $this->SendDataToParent((string)json_encode(['DataID' => self::DATA_ZUM_IO, 'Buffer' => mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1')]));
+            if (!function_exists('IPS_IsAdministrator') || !function_exists('IPS_GetLoggedInUser') ||
+                IPS_IsAdministrator() !== true) {
+                throw new RuntimeException();
+            }
+            $benutzer = IPS_GetLoggedInUser();
+            if (!is_string($benutzer) || trim($benutzer) === '' || $benutzer !== trim($benutzer) ||
+                $benutzer === '@unknown') {
+                throw new RuntimeException();
+            }
         } catch (Throwable $e) {
-            $this->mqttStand(['zustand' => 'fehler', 'text' => RoboHubText::t('Sending failed: %s', $e->getMessage())]);
+            throw new RoboHubFehler('Eureka: Dieser Aufruf erfordert einen angemeldeten Administrator.');
+        }
+    }
+
+    private function eurekaMqttDiagnoseErfassen(array $paket, array $geraete): void
+    {
+        try {
+            $zustand = $this->eurekaMqttDiagnoseZustand();
+            $jetzt = time();
+            if (($zustand['aktivBis'] ?? 0) <= $jetzt) { return; }
+            $publish = RoboHubMqtt::publishLesen((int)$paket['flags'], (string)$paket['body']);
+            $zustand = RoboHubEurekaMqttDiagnose::erfassen(
+                $zustand, $publish['topic'], $publish['payload'], $geraete, $jetzt
+            );
+            $this->WriteAttributeString('EurekaMqttDiagnose',
+                (string)json_encode($zustand, JSON_THROW_ON_ERROR));
+        } catch (Throwable $e) {
+            // Diagnosefehler beeinflussen weder MQTT-Sitzung noch Statuspfad.
+        }
+    }
+
+    private function mqttSenden(string $bytes): bool
+    {
+        try {
+            return $this->SendDataToParent((string)json_encode([
+                'DataID' => self::DATA_ZUM_IO,
+                'Buffer' => mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1'),
+            ])) !== false;
+        } catch (Throwable $e) {
+            if ($this->echtzeitArt() !== 'eureka-mqtt') {
+                $this->mqttStand(['zustand' => 'fehler', 'text' => RoboHubText::t('Sending failed: %s', $e->getMessage())]);
+            }
+            return false;
         }
     }
 
@@ -1032,12 +2080,25 @@ class RoboHubKonto extends IPSModule
         if (($stand['zustand'] ?? '') !== 'verbunden') {
             return;
         }
-        if (time() - (int)($stand['lebenszeichen'] ?? 0) > 3 * self::MQTT_KEEPALIVE) {
-            $this->protokolliere(RoboHubText::t('Real-time connection no longer responds — reconnecting.'), KL_WARNING);
-            $this->echtzeitKonfigurieren(true);
+        if ($this->echtzeitArt() === 'eureka-mqtt' && empty(json_decode($this->GetConfigurationForParent(), true)['Open'])) {
+            $this->eurekaSocketKonfigurieren(false);
             return;
         }
-        $this->mqttSenden(RoboHubMqtt::pingreq());
+        $keepalive = $this->echtzeitArt() === 'eureka-mqtt' ? RoboHubEurekaMqtt::KEEPALIVE : self::MQTT_KEEPALIVE;
+        if (time() - (int)($stand['lebenszeichen'] ?? 0) > 3 * $keepalive) {
+            $this->protokolliere(RoboHubText::t('Real-time connection no longer responds — reconnecting.'), KL_WARNING);
+            if ($this->echtzeitArt() === 'eureka-mqtt') {
+                $transport = $this->eurekaMqttTransport();
+                $this->eurekaMqttTransportFehlgeschlagen($transport['generation'] ?? '', 'getrennt', 'Eureka: MQTT-Keepalive ohne Antwort.');
+            } else {
+                $this->echtzeitKonfigurieren(true);
+            }
+            return;
+        }
+        $transport = $this->eurekaMqttTransport();
+        if (!$this->mqttSenden(RoboHubMqtt::pingreq()) && $this->echtzeitArt() === 'eureka-mqtt') {
+            $this->eurekaMqttTransportFehlgeschlagen($transport['generation'] ?? '', 'getrennt', 'Eureka: MQTT-Keepalive konnte nicht gesendet werden.');
+        }
     }
 
     /** Daten vom Client Socket (Bytes als UTF-8, Verbund-Muster Fernwirk101). */
@@ -1057,10 +2118,21 @@ class RoboHubKonto extends IPSModule
             }
             return '';
         }
+        $eureka = $this->echtzeitArt() === 'eureka-mqtt';
+        $transport = $this->eurekaMqttTransport();
+        if ($eureka && (($transport['phase'] ?? '') !== 'benutzt' ||
+            !$this->eurekaMqttParentExklusiv($transport['parent']) ||
+            (IPS_GetInstance($transport['parent'])['InstanceStatus'] ?? null) !== IS_ACTIVE ||
+            (isset($paket['SenderID']) && (int)$paket['SenderID'] !== $transport['parent']))) {
+            return '';
+        }
         $puffer = base64_decode($this->GetBuffer('MqttEingang')) . mb_convert_encoding((string)$paket['Buffer'], 'ISO-8859-1', 'UTF-8');
         $pakete = RoboHubMqtt::zerlegen($puffer);
         $this->SetBuffer('MqttEingang', base64_encode($puffer));
         foreach ($pakete as $p) {
+            if ($eureka && $transport !== $this->eurekaMqttTransport()) {
+                break;
+            }
             $this->mqttPaket($p);
         }
         return '';
@@ -1068,6 +2140,10 @@ class RoboHubKonto extends IPSModule
 
     private function mqttPaket(array $p): void
     {
+        if ($this->echtzeitArt() === 'eureka-mqtt') {
+            $this->eurekaMqttPaket($p);
+            return;
+        }
         $this->mqttStand(['lebenszeichen' => time()]);
         switch ($p['typ']) {
             case RoboHubMqtt::CONNACK:
@@ -1343,6 +2419,135 @@ class RoboHubKonto extends IPSModule
     // Intern
     // -----------------------------------------------------------------
 
+    private function eurekaKontobindung(string $konto): string
+    {
+        $konto = strtolower(trim($konto));
+        if ($konto === '' || strlen($konto) > 320 || preg_match('/[\x00-\x20\x7f]/', $konto)) {
+            throw new RoboHubFehler('Eureka: Kontobindung ist ungültig.');
+        }
+        return hash('sha256', 'eureka-account-v1|' . $konto);
+    }
+
+    /** Widerruf beendet zuerst jede lokale Nutzung und löscht danach fail-closed den Store. */
+    private function eurekaMqttWiderrufenIntern(string $bindung): void
+    {
+        $this->SetBuffer('EurekaMqttProvisionierung', '');
+        $this->WriteAttributeBoolean('EurekaMqttLokalGesperrt', true);
+        $this->SetBuffer('EurekaMqttSitzung', '');
+        $this->SetTimerInterval('MqttPing', 0);
+        $this->echtzeitKonfigurieren(false);
+        if ($this->ReadAttributeBoolean('EurekaCredentialVorhanden')) {
+            RoboHubEurekaCredentialStore::ausUmgebung()->loeschen($bindung);
+        }
+        $this->WriteAttributeBoolean('EurekaCredentialVorhanden', false);
+    }
+
+    private function eurekaKontoSynchron(callable $aktion): mixed
+    {
+        $sem = 'RoboHubEureka_Kontolebenszyklus_' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($sem, 10000)) {
+            throw new RoboHubFehler('Eureka: Kontositzung ist belegt.');
+        }
+        try {
+            return $aktion();
+        } finally {
+            IPS_SemaphoreLeave($sem);
+        }
+    }
+
+    private function eurekaKontoKontext(): array
+    {
+        $hersteller = $this->ReadPropertyString('Hersteller');
+        $konto = strtolower(trim($this->ReadPropertyString('Konto')));
+        return [$hersteller, $hersteller === 'eureka' && $konto !== '' ? hash('sha256', 'eureka-account-v1|' . $konto) : '',
+            $this->ReadAttributeString('BuendelRevision'), $this->ReadPropertyString('Region'),
+            $this->ReadPropertyString('EurekaKontoland')];
+    }
+
+    private function eurekaKontextPruefen(?array $kontext): void
+    {
+        if ($kontext !== null && $kontext !== $this->eurekaKontoKontext()) {
+            throw new RoboHubFehler('Eureka: Kontositzung wurde geändert.');
+        }
+    }
+
+    private function eurekaMqttKontobindungPruefen(array $kontext): void
+    {
+        $this->eurekaKontextPruefen($kontext);
+        if ($kontext[0] !== 'eureka' || $kontext[1] === '' || $kontext[2] === '' ||
+            $kontext[1] !== $this->ReadAttributeString('EurekaCredentialBindung') || $this->ReadAttributeString('Buendel') === '') {
+            throw new RoboHubFehler('Eureka: Gebundene Kontositzung für MQTT fehlt.');
+        }
+    }
+
+    private function eurekaAnmeldungAktuell(array $anmeldung): bool
+    {
+        return $anmeldung === [$this->eurekaKontoKontext(), $this->GetBuffer('EurekaAnmeldeversuch')];
+    }
+
+    private function eurekaSitzungLoeschen(): void
+    {
+        $this->SetBuffer('EurekaAnmeldeversuch', '');
+        $this->WriteAttributeString('Buendel', '');
+        $this->WriteAttributeString('BuendelRevision', '');
+        $this->WriteAttributeString('AnmeldeVorstufe', '');
+        $this->WriteAttributeString('Geraete', '[]');
+        $this->WriteAttributeInteger('GeraeteStand', 0);
+    }
+
+    /** GET-401 und Timer teilen dieselbe Rotationssperre. Logout bleibt während HTTP möglich. */
+    private function eurekaBuendelErneuern(array $kontext, ?string $abgelehnt = null): array
+    {
+        $sem = 'RoboHubKonto_' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($sem, 10000)) {
+            throw new RoboHubFehler('Eureka: Tokenrotation ist belegt.');
+        }
+        try {
+            $roh = $this->eurekaKontoSynchron(function () use ($kontext): string {
+                if ($kontext !== $this->eurekaKontoKontext() || $kontext[0] !== 'eureka' || $kontext[2] === '' ||
+                    $kontext[1] !== $this->ReadAttributeString('EurekaCredentialBindung')) {
+                    throw new RoboHubFehler('Eureka: Kontositzung wurde geändert.');
+                }
+                return $this->ReadAttributeString('Buendel');
+            });
+            $alt = json_decode($roh, true);
+            if (!is_array($alt) || $alt === []) {
+                throw new RoboHubFehler('Eureka: Kontositzung fehlt.');
+            }
+            if ($abgelehnt !== null && !hash_equals($abgelehnt, (string)($alt['access_token'] ?? ''))) {
+                $neu = $alt;  // Ein anderer Aufruf hat bereits rotiert.
+            } else {
+                try {
+                    $treiber = $this->treiberNeu();
+                    $neu = $treiber->erneuern($alt, $abgelehnt !== null);
+                } catch (RoboHubFehler $e) {
+                    $this->verarbeiteFehler($e, $kontext, $roh);
+                    throw $e;
+                }
+            }
+            return $this->eurekaKontoSynchron(function () use ($kontext, $roh, $alt, $neu): array {
+                if ($kontext !== $this->eurekaKontoKontext() || $roh !== $this->ReadAttributeString('Buendel')) {
+                    throw new RoboHubFehler('Eureka: Kontositzung wurde geändert.');
+                }
+                if ($neu !== $alt) {
+                    $this->WriteAttributeString('Buendel', (string)json_encode($neu));
+                }
+                if ($this->ReadAttributeString('LetzterFehler') !== '') {
+                    $this->WriteAttributeString('LetzterFehler', '');
+                    $this->aktualisiereStatus();
+                }
+                return $neu;
+            });
+        } finally {
+            IPS_SemaphoreLeave($sem);
+        }
+    }
+
+    private function eurekaTokenNach401(string $abgelehnt, array $kontext): array
+    {
+        return $this->eurekaBuendelErneuern($kontext, $abgelehnt);
+    }
+
     /** Meldet sich dieser Hersteller per E-Mail-Code statt Passwort an? */
     private function perCode(): bool
     {
@@ -1350,9 +2555,15 @@ class RoboHubKonto extends IPSModule
     }
 
     /** Hersteller-Treiber; im Prüfstand über $GLOBALS austauschbar. */
-    protected function treiber(): RoboHubTreiber
+    protected function treiber(?array $kontext = null): RoboHubTreiber
     {
         $treiber = $this->treiberNeu();
+        if ($treiber instanceof RoboHubEureka) {
+            $kontext ??= $this->eurekaKontoKontext();
+            $treiber->beiUnauthorized = function (string $abgelehnt) use ($kontext): array {
+                return $this->eurekaTokenNach401($abgelehnt, $kontext);
+            };
+        }
         if (property_exists($treiber, 'transport') && method_exists($treiber, 'echtzeitMoeglich') && $treiber->echtzeitMoeglich()
             && (json_decode((string)$this->ReadAttributeString('Mqtt'), true)['zustand'] ?? '') === 'verbunden') {
             // Roborock: Anfragen über die stehende Verbindung des Kontos statt je eine eigene Sitzung (0.50.0).
@@ -1373,7 +2584,9 @@ class RoboHubKonto extends IPSModule
             return ($GLOBALS['robohubTreiberFabrik'])($this->ReadPropertyString('Hersteller'));
         }
         $hersteller = (string)$this->ReadPropertyString('Hersteller');
-        if ($hersteller === 'roborock') {
+        if ($hersteller === 'eureka') {
+            $treiber = new RoboHubEureka();
+        } elseif ($hersteller === 'roborock') {
             $treiber = new RoboHubRoborock();
         } elseif ($hersteller === 'xiaomi') {
             $treiber = new RoboHubXiaomi();
@@ -1419,8 +2632,11 @@ class RoboHubKonto extends IPSModule
     }
 
     /** Liefert ein gültiges (ggf. frisch erneuertes) Bündel oder wirft. */
-    private function gueltigesBuendel(): array
+    private function gueltigesBuendel(?array $kontext = null): array
     {
+        if ($kontext === null && $this->ReadPropertyString('Hersteller') === 'eureka') {
+            $kontext = $this->eurekaKontoKontext();
+        }
         $roh = $this->ReadAttributeString('Buendel');
         if ($roh === '') {
             throw new RoboHubFehler(RoboHubText::t('Not signed in — please sign in in the account instance.'));
@@ -1429,21 +2645,31 @@ class RoboHubKonto extends IPSModule
         if ($warte > time()) {
             throw new RoboHubFehler(RoboHubText::t('The vendor cloud is throttling right now — next attempt from %s.', date('d.m.Y H:i', $warte)));
         }
-        $buendel = json_decode($roh, true) ?: [];
+        if ($kontext !== null) {
+            return $this->eurekaBuendelErneuern($kontext);
+        }
 
         // Nur ein Prozess darf gleichzeitig erneuern (mehrere Roboter
         // fragen im selben Takt an).
         $sem = 'RoboHubKonto_' . $this->InstanceID;
-        $gesperrt = IPS_SemaphoreEnter($sem, 10000);
+        if (!IPS_SemaphoreEnter($sem, 10000)) {
+            throw new RoboHubFehler('Kontositzung ist belegt.');
+        }
         try {
             // Nach dem Warten neu lesen — ein anderer Prozess kann schon erneuert haben.
-            $buendel = json_decode((string)$this->ReadAttributeString('Buendel'), true) ?: $buendel;
+            $buendel = json_decode($this->ReadAttributeString('Buendel'), true);
+            if (!is_array($buendel) || $buendel === []) {
+                throw new RoboHubFehler(RoboHubText::t('Not signed in — please sign in in the account instance.'));
+            }
             $neu = $this->treiber()->erneuern($buendel);
             if ($neu !== $buendel) {
                 $this->WriteAttributeString('Buendel', (string)json_encode($neu));
+                $this->WriteAttributeString('BuendelRevision', bin2hex(random_bytes(16)));
                 if (($neu['access_token'] ?? '') !== ($buendel['access_token'] ?? '')) {
-                    // Echtzeit-Anmeldung nutzt den Zugangsschlüssel → neu verbinden.
-                    $this->echtzeitKonfigurieren(true);
+                    // Eureka-MQTT ist an die mTLS-Identität gebunden, nicht an das Cloud-Token.
+                    if ($this->echtzeitArt() !== 'eureka-mqtt') {
+                        $this->echtzeitKonfigurieren(true);
+                    }
                 } elseif (($neu['token'] ?? '') !== ($buendel['token'] ?? '') && $this->echtzeitArt() === 'websocket') {
                     // WebSocket-Anmeldekopf trägt den Zugangsschlüssel → kurz danach mit neuem Kopf verbinden.
                     $this->SetTimerInterval('Verbindung', 2000);
@@ -1458,10 +2684,31 @@ class RoboHubKonto extends IPSModule
             $this->verarbeiteFehler($e);
             throw $e;
         } finally {
-            if ($gesperrt) {
-                IPS_SemaphoreLeave($sem);
-            }
+            IPS_SemaphoreLeave($sem);
         }
+    }
+
+    private function eurekaErreichbarkeitAusGeraeteliste(array $daten, array $geraet, array $buendel,
+        RoboHubEureka $treiber, array $kontext): array
+    {
+        $eintrag = [];
+        try {
+            // Vor Ablauf auffrischen, damit der reguläre 120-s-Abruf auch an der Altersgrenze erneuert.
+            if (time() - $this->ReadAttributeInteger('GeraeteStand') >= RoboHubEurekaZustand::MAX_STATUSALTER_S - 15) {
+                $liste = $this->ladeGeraete($buendel, $kontext);
+            } else {
+                $liste = json_decode($this->ReadAttributeString('Geraete'), true) ?: [];
+            }
+            $eintrag = $treiber->gebundenerGeraetelisteneintrag($geraet, $liste);
+        } catch (RoboHubFehler $e) {
+            // Der Shadow bleibt für Zustand und Akku verwendbar; die Liste belegt keine Erreichbarkeit.
+            $this->SendDebug('Eureka-Geräteliste', $e->getMessage(), 0);
+        }
+        $zeit = $daten['erreichbarkeit']['empfangen'];
+        $daten['erreichbarkeit'] = RoboHubEurekaZustand::erreichbarkeit($daten['roh'], $eintrag, max($zeit, time()));
+        $daten['erreichbarkeit']['empfangen'] = $zeit;
+        $daten['online'] = $daten['erreichbarkeit']['verbindung'];
+        return $daten;
     }
 
     /**
@@ -1470,7 +2717,7 @@ class RoboHubKonto extends IPSModule
      * im selben Abruf mindestens ein anderer geantwortet hat (sonst war das
      * Gerät einfach kurz weg); nach BLOCK_SPERRE_S wird er erneut versucht.
      */
-    private function zustandMitBlockSperre(array $buendel, array $geraet): array
+    private function zustandMitBlockSperre(array $buendel, array $geraet, RoboHubTreiber $treiber, ?array $kontext): array
     {
         $did = (string)$geraet['id'];
         $sperre = json_decode((string)$this->ReadAttributeString('BlockSperre'), true) ?: [];
@@ -1481,10 +2728,23 @@ class RoboHubKonto extends IPSModule
                 $geraet['ueberspringen'][] = (int)$block;
             }
         }
-        $treiber = $this->treiber();
+
         $daten = $treiber->zustand($buendel, $geraet);
         // Welche Grundbefehle das Gerät kennt (Befehl-Variable und Kachel zeigen nur diese).
         $daten['befehle'] = $treiber instanceof RoboHubBefehlsumfang ? array_values($treiber->befehlsumfang($buendel, $geraet)) : RoboHubModell::BEFEHLE_GRUND;
+        if ($kontext !== null) {
+            if ($treiber instanceof RoboHubEureka && !array_key_exists('connected', $daten['roh'])) {
+                $daten = $this->eurekaErreichbarkeitAusGeraeteliste($daten, $geraet, $buendel, $treiber, $kontext);
+            }
+            $this->eurekaKontoSynchron(function () use ($kontext, $did, $geraet, $daten): void {
+                $this->eurekaKontextPruefen($kontext);
+                $this->schnappschussMerken($did, (string)($geraet['modell'] ?? ''), [
+                    'deviceId' => $did, 'zeit' => $daten['erreichbarkeit']['empfangen'], 'roh' => $daten['roh'],
+                    'online' => $daten['online'], 'statusquelle' => ['quelle' => 'shadow-get'],
+                ]);
+            });
+            return $daten;
+        }
         $this->schnappschussMerken($did, (string)($geraet['modell'] ?? ''), (array)($daten['roh']['properties'] ?? []));
 
         $ok = (array)($daten['bloecke']['ok'] ?? []);
@@ -1508,14 +2768,38 @@ class RoboHubKonto extends IPSModule
         return $daten;
     }
 
-    private function verarbeiteFehler(RoboHubFehler $e): void
+    private function verarbeiteFehler(RoboHubFehler $e, ?array $kontext = null, ?string $roh = null): void
+    {
+        if ($kontext !== null) {
+            $this->eurekaKontoSynchron(function () use ($e, $kontext, $roh): void {
+                if ($kontext === $this->eurekaKontoKontext() &&
+                    ($roh === null || $roh === $this->ReadAttributeString('Buendel'))) {
+                    $this->fehlerSpeichern($e);
+                }
+            });
+        } elseif ($this->ReadPropertyString('Hersteller') !== 'eureka') {
+            $this->fehlerSpeichern($e);
+        }
+    }
+
+    private function fehlerSpeichern(RoboHubFehler $e): void
     {
         $this->WriteAttributeString('LetzterFehler', $e->getMessage());
         if ($e->warteSekunden > 0) {
             $this->WriteAttributeInteger('WarteBis', time() + $e->warteSekunden);
         }
         if ($e->anmeldungNoetig) {
-            $this->WriteAttributeString('Buendel', '');
+            if ($this->ReadPropertyString('Hersteller') === 'eureka') {
+                $this->eurekaSitzungLoeschen();
+                try {
+                    $this->eurekaMqttWiderrufenIntern($this->ReadAttributeString('EurekaCredentialBindung'));
+                } catch (Throwable $widerruf) {
+                    $this->WriteAttributeBoolean('EurekaMqttLokalGesperrt', true);
+                }
+            } else {
+                $this->WriteAttributeString('Buendel', '');
+                $this->WriteAttributeString('BuendelRevision', '');
+            }
         }
         // Dieselbe Meldung höchstens alle 6 h ins Meldungsfenster (Forum brdiver677 144636/189: bei jedem Abruf).
         $gemeldet = json_decode((string)$this->GetBuffer('FehlerGemeldet'), true) ?: [];
@@ -1533,21 +2817,52 @@ class RoboHubKonto extends IPSModule
 
     private const FEHLER_WIEDERHOLUNG = 21600;
 
-    private function ladeGeraete(array $buendel): array
+    private function geraeteAktuellLaden(): array
     {
+        $kontext = $this->ReadPropertyString('Hersteller') === 'eureka' ? $this->eurekaKontoKontext() : null;
+        return $this->ladeGeraete($this->gueltigesBuendel($kontext), $kontext);
+    }
+
+    private function ladeGeraete(array $buendel, ?array $kontext = null): array
+    {
+        $treiber = $this->treiber($kontext);
+        $this->eurekaKontextPruefen($kontext);
         try {
-            $geraete = $this->treiber()->geraete($buendel);
+            $geraete = $treiber->geraete($buendel);
         } catch (RoboHubFehler $e) {
-            $this->verarbeiteFehler($e);
+            $this->verarbeiteFehler($e, $kontext);
             throw $e;
         }
-        $this->WriteAttributeString('Geraete', (string)json_encode($geraete));
-        $this->WriteAttributeInteger('GeraeteStand', time());
-        $this->UpdateFormField('GeraeteZeile', 'caption', $this->geraeteZeile());
+        if ($kontext !== null) {
+            $this->eurekaKontoSynchron(function () use ($kontext, $geraete): void {
+                $this->eurekaKontextPruefen($kontext);
+                $this->geraeteSpeichern($geraete);
+            });
+        } else {
+            $this->geraeteSpeichern($geraete);
+        }
         return $geraete;
     }
 
-    private function findeGeraet(string $id): array
+    private function geraeteSpeichern(array $geraete): void
+    {
+        $this->WriteAttributeString('Geraete', (string)json_encode($geraete));
+        $this->WriteAttributeInteger('GeraeteStand', time());
+        if ($this->echtzeitArt() === 'eureka-mqtt' && $this->GetBuffer('EurekaMqttSitzung') !== '') {
+            $sitzung = json_decode($this->GetBuffer('EurekaMqttSitzung'), true) ?: [];
+            try {
+                $bindung = $this->eurekaMqttGeraeteListe($this->eurekaMqttGeraete());
+            } catch (RoboHubFehler $e) {
+                $bindung = [];
+            }
+            if ($bindung === [] || $bindung !== ($sitzung['geraete'] ?? null)) {
+                $this->echtzeitKonfigurieren(true);
+            }
+        }
+        $this->UpdateFormField('GeraeteZeile', 'caption', $this->geraeteZeile());
+    }
+
+    private function findeGeraet(string $id, bool $nachladen = true): array
     {
         foreach (json_decode((string)$this->ReadAttributeString('Geraete'), true) ?: [] as $g) {
             if ((string)($g['id'] ?? '') === $id) {
@@ -1555,7 +2870,7 @@ class RoboHubKonto extends IPSModule
             }
         }
         // Unbekannt (z. B. nach Modul-Neuinstallation ohne Attribute): einmal neu laden.
-        foreach ($this->ladeGeraete($this->gueltigesBuendel()) as $g) {
+        foreach ($nachladen ? $this->geraeteAktuellLaden() : [] as $g) {
             if ((string)($g['id'] ?? '') === $id) {
                 return $g;
             }
@@ -1628,7 +2943,7 @@ class RoboHubKonto extends IPSModule
     protected function robohubPurposeLines(): array
     {
         return [
-            'This instance connects Symcon with your vendor account for robot vacuums, mops and lawn mowers (currently Dreame, MOVA, Roborock, Ecovacs, Vorwerk Kobold, Miele Scout, Kärcher, Eufy, Eufy mower E15, iRobot, Narwal, Valetudo as well as Husqvarna, GARDENA, Worx, Kress, LandXcape, Ferrex, Segway Navimow, Bosch Indego, STIHL iMOW and AL-KO Robolinho). You sign in once — after that RoboHub fetches state, battery and consumables of your robots and can start, stop or send them back to base.',
+            'This instance connects Symcon with your vendor account for robot vacuums, mops and lawn mowers (currently Dreame, MOVA, Roborock, Eureka, Ecovacs, Vorwerk Kobold, Miele Scout, Kärcher, Eufy, Eufy mower E15, iRobot, Narwal, Valetudo as well as Husqvarna, GARDENA, Worx, Kress, LandXcape, Ferrex, Segway Navimow, Bosch Indego, STIHL iMOW and AL-KO Robolinho). You sign in once — after that RoboHub fetches state, battery and consumables of your robots and can start, stop or send them back to base.',
             'The benefit: robots become part of your automations, e.g. "vacuum when nobody is home" or "stop mowing when it rains" — without the vendor app. You then create the individual robots with the RoboHub configurator.',
         ];
     }
@@ -1639,6 +2954,7 @@ class RoboHubKonto extends IPSModule
             'Sign in: choose vendor and region, enter e-mail and password of your vendor account, click "Apply", then "🔑 Sign in now". The password is discarded right after a successful sign-in; only the access token is kept.',
             'Ecovacs: choose the country, enter e-mail and password, sign in. If Ecovacs asks for a confirmation, click "📧 Request code", enter the code into the password field, click "Apply", sign in again. Because Ecovacs has no refresh token, RoboHub keeps a hash of the password for the automatic re-sign-in every 7 days.',
             'Roborock: without a password — click "📧 Request code", enter the code from the e-mail into the field, click "Apply", "🔑 Sign in now". State and commands run encrypted via the Roborock server; map image and real-time messages will follow later.',
+            'Eureka: supported is the E20 Evo Plus in the European Eureka Robot account. Passive real-time messages use a separate, encrypted credential store and remain disabled until the broker CA has been explicitly approved; see docs/eureka-betrieb.md.',
             'Security: Symcon does not encrypt stored values. The access token is not shown in the form or the log, but it is stored in plain text in the Symcon database — as with any cloud module.',
             'Several accounts (e.g. a Dreamehome account for the robot vacuum and a MOVAhome account for the mower): create one account instance per account. The configurator still shows all robots in one list, and every robot connects itself to the account it belongs to.',
             'If the vendor cloud throttles (too many requests), RoboHub automatically waits the given time (status "Cloud throttling") and then continues by itself.',
@@ -1658,6 +2974,7 @@ class RoboHubKonto extends IPSModule
         $navimow = $this->ReadPropertyString('Hersteller') === 'navimow';
         $alko = $this->ReadPropertyString('Hersteller') === 'alko';
         $miele = $this->ReadPropertyString('Hersteller') === 'miele';
+        $eureka = $this->ReadPropertyString('Hersteller') === 'eureka';
         $mitClient = $alko || $miele;
         $indego = $this->ReadPropertyString('Hersteller') === 'indego';
         $perLink = $navimow || $indego;
@@ -1688,7 +3005,7 @@ class RoboHubKonto extends IPSModule
                 ['type' => 'Select', 'name' => 'Hersteller', 'caption' => 'Vendor / app', 'options' => $auswahl],
                 ['type' => 'Select', 'name' => 'Region', 'caption' => $ecovacs || $miele ? 'Country of the account (as in the app)' : 'Region of the account',
                     'options' => $miele ? array_map(function ($wert, $text) { return ['caption' => $text, 'value' => $wert]; }, array_keys(RoboHubMiele::LAENDER), RoboHubMiele::LAENDER)
-                        : ($ecovacs ? RoboHubEcovacs::regionen() : ($this->ReadPropertyString('Hersteller') === 'kaercher' ? RoboHubKaercher::regionen() : ($xiaomi ? RoboHubXiaomi::regionen() : RoboHubDreame::regionen()))), 'visible' => $mitRegion],
+                        : ($ecovacs ? RoboHubEcovacs::regionen() : ($this->ReadPropertyString('Hersteller') === 'kaercher' ? RoboHubKaercher::regionen() : ($xiaomi ? RoboHubXiaomi::regionen() : ($eureka ? [['caption' => 'Europe', 'value' => 'eu']] : RoboHubDreame::regionen())))), 'visible' => $mitRegion],
                 ['type' => 'ValidationTextBox', 'name' => 'Konto', 'visible' => !$perLink, 'caption' => $lokal ? 'IP address of the robot' : ($husqvarna ? 'Application key' : 'E-mail of the account')],
                 ['type' => 'Label', 'visible' => $husqvarna, 'caption' => RoboHubText::t('Husqvarna uses the official API: sign in on developer.husqvarnagroup.cloud with your Husqvarna account, "Create application" (any redirect URL, e.g. http://localhost), connect the APIs "Authentication API" and "%s", then enter application key and application secret here. Because of the request limit RoboHub polls %s.', $api, ($api === 'GARDENA smart system API' ? RoboHubText::t('at most every 15 minutes') : RoboHubText::t('at most every 5 minutes')))],
                 ['type' => 'Label', 'visible' => $narwal, 'caption' => 'Narwal runs locally, without cloud and without password: enter the robot\'s IP address (ideally fixed in your router), click "Apply", "🔑 Sign in now". The robot must be switched on. Works with Flow, Flow 2, Freo Z10 Ultra/Pro, Freo X10 Pro, Freo 20/20 Edge and JX; Freo X Ultra, X Plus, J1/J4 and T10 have no local interface. For another Narwal do the same with its IP.'],
@@ -1707,6 +3024,9 @@ class RoboHubKonto extends IPSModule
                 ['type' => 'ValidationTextBox', 'name' => 'MaeherIP', 'visible' => $this->ReadPropertyString('Hersteller') === 'eufymaeher', 'caption' => 'IP address of the mower'],
                 ['type' => 'Label', 'visible' => $this->ReadPropertyString('Hersteller') === 'eufymaeher', 'caption' => 'Eufy mower E15: runs locally in your home network. Enter the mower\'s IP address (fixed in your router), plus e-mail and password of the Eufy account, click "Apply", "🔑 Sign in now". The account is only needed this one time to fetch the device key; the password is discarded afterwards. The mower allows only one local connection, so do not run a second integration in parallel. If it is paired again, the key changes: then sign in again. Map, zones and stopping in place are not available locally. E18 and C15 are not tested.'],
                 ['type' => 'Label', 'visible' => $this->ReadPropertyString('Hersteller') === 'eufy', 'caption' => 'Eufy: enter e-mail and password of the app "Eufy Clean" or "Eufy", click "Apply", "🔑 Sign in now". The password is discarded afterwards. Supported are robots with Eufy\'s new cloud connection (including X8/X9/X10, L60, C10/C20, G50, Omni S1 Pro); older models with the pure Tuya protocol (e.g. RoboVac 11S, 30C, G30) not yet.'],
+                ['type' => 'Label', 'visible' => $eureka, 'caption' => 'Eureka E20 Evo Plus: choose Europe, enter the e-mail and password of the Eureka Robot account, apply and sign in. The password is discarded after sign-in; access and refresh tokens remain in the account instance.'],
+                ['type' => 'ValidationTextBox', 'name' => 'EurekaKontoland', 'visible' => $eureka, 'caption' => 'Two-letter country code for Eureka MQTT provisioning (for example DE)'],
+                ['type' => 'Label', 'visible' => $eureka, 'caption' => 'Passive MQTT requires an installation-owned encrypted credential store. Provisioning, CA approval and revocation are deliberately separate administrative steps; no client key is stored in the Symcon account database. See docs/eureka-betrieb.md.'],
                 ['type' => 'ValidationTextBox', 'name' => 'ClientId', 'visible' => $mitClient || $valetudo, 'caption' => $valetudo ? 'User name (only with access protection)' : RoboHubText::t('Client ID (from %s)', ($miele ? 'Miele' : 'AL-KO'))],
                 ['type' => 'PasswordTextBox', 'name' => 'ClientSecret', 'visible' => $mitClient, 'caption' => RoboHubText::t('Client secret (from %s, moved into the account after sign-in)', ($miele ? 'Miele' : 'AL-KO'))],
                 ['type' => 'Label', 'visible' => $indego, 'caption' => 'Indego signs in to RoboHub without a password. Best in Chrome, Edge or Firefox: first open the developer console (F12, on a Mac Option + Command + I), then "🔗 Open sign-in page" and sign in with the Bosch SingleKey ID. Afterwards nothing seems to happen — but the console shows a failed redirect to "com.bosch.indegoconnect://login?…code=…". Enter this address (or the whole console line) below, click "Apply", "🔑 Sign in now". The code is only valid for a few minutes. ioBroker does it the same way.'],
@@ -1745,6 +3065,7 @@ class RoboHubKonto extends IPSModule
 
     private function echtzeitPanel(): array
     {
+        $eureka = $this->ReadPropertyString('Hersteller') === 'eureka';
         return [
             'type' => 'ExpansionPanel', 'expanded' => false,
             'caption' => '⚡  Real-time messages',
@@ -1752,7 +3073,9 @@ class RoboHubKonto extends IPSModule
                 ['type' => 'CheckBox', 'name' => 'Echtzeit', 'caption' => 'Receive changes immediately from the vendor cloud (instead of only polling every few minutes)'],
                 ['type' => 'Label', 'name' => 'EchtzeitZeile', 'caption' => $this->echtzeitZeile()],
                 ['type' => 'Button', 'caption' => '🔁 Reconnect real-time now', 'visible' => $this->ReadPropertyBoolean('Echtzeit') && $this->echtzeitArt() !== '', 'onClick' => 'ROBOHUB_EchtzeitNeuVersuchen($id);'],
-                ['type' => 'Label', 'caption' => 'Technology: encrypted MQTT connection to the vendor\'s server via a separate Client Socket instance. The server certificate is checked against the vendor\'s certificate authority (certificate and server name) — foreign servers are rejected.'],
+                ['type' => 'Label', 'caption' => $eureka
+                    ? 'Technology: mutually authenticated TLS through a separate Client Socket. The client identity is read from the encrypted local store; peer certificate and server name are both checked against the explicitly approved CA.'
+                    : 'Technology: encrypted MQTT connection to the vendor\'s server via a separate Client Socket instance. The server certificate is checked against the vendor\'s certificate authority (certificate and server name) — foreign servers are rejected.'],
                 ['type' => 'Label', 'caption' => 'Regular polling continues in addition (safety net). Map and position data are not processed.'],
             ],
         ];
