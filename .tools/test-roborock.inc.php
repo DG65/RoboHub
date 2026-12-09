@@ -398,8 +398,16 @@ FakeRoborock::$antworten = array_fill_keys(array_keys($alle), '__still');
 $logVorher = count($GLOBALS['LOG']);
 $t = $rr->Aktualisieren();
 check('Roboter antwortet gar nicht → klare Meldung', strpos($t, 'antwortet nicht') !== false, $t);
+// Forum alsk1 144636/239: Aussetzer von 3–8 s → „Erreichbar" erst nach dem zweiten verpassten Abruf in Folge auf false (0.67.7).
+check('erster verpasster Abruf: Erreichbar bleibt true', variable(4100, 'Erreichbar')['value'] === true);
+FakeRoborock::$antworten = $alle;
+$rr->Aktualisieren();
+FakeRoborock::$antworten = array_fill_keys(array_keys($alle), '__still');
+$rr->Aktualisieren();
+check('Antwort dazwischen setzt den Zähler zurück: wieder erster Fehlversuch → true', variable(4100, 'Erreichbar')['value'] === true);
+$rr->Aktualisieren();
 // Forum lugge 144636/92: Saros schläft nachts → eine Warnung je Abruf. Jetzt: nur „nicht erreichbar", Instanz bleibt ok.
-check('schlafender Roboter: keine Warnung im Protokoll, Instanz bleibt 102, Konto unberührt', count($GLOBALS['LOG']) === $logVorher && $rr->status === 102
+check('zweiter verpasster Abruf in Folge (schlafender Roboter): Erreichbar = false, keine Warnung im Protokoll, Instanz bleibt 102, Konto unberührt', count($GLOBALS['LOG']) === $logVorher && $rr->status === 102
     && variable(4100, 'Erreichbar')['value'] === false && $rk->status === 102 && $rk->ReadAttributeString('LetzterFehler') === '', implode(' | ', array_slice($GLOBALS['LOG'], $logVorher)));
 $rr->WriteAttributeInteger('OfflineSeit', time() - 86400);
 $rr->Aktualisieren();

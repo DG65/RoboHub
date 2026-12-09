@@ -360,7 +360,13 @@ class RoboHubGeraet extends IPSModule
         }
         $antwort = $this->frageKonto(['Aktion' => 'zustand', 'Geraet' => $this->ReadPropertyString('GeraetID')]);
         if (!$antwort['ok']) {
-            $this->SetValue('Erreichbar', false);
+            // Antwortet nur der Roboter einmal nicht (Konto und Cloud in Ordnung), bleibt „Erreichbar" bis zum zweiten
+            // verpassten Abruf in Folge stehen — einzelne Aussetzer von Sekunden (Forum alsk1 144636/239) sind kein Ausfall.
+            $verpasst = empty($antwort['offline']) ? self::VERPASST_GRENZE : (int)$this->GetBuffer('Verpasst') + 1;
+            $this->SetBuffer('Verpasst', (string)$verpasst);
+            if ($verpasst >= self::VERPASST_GRENZE) {
+                $this->SetValue('Erreichbar', false);
+            }
             $this->WriteAttributeString('LetzterFehler', (string)$antwort['fehler']);
             if (!empty($antwort['offline'])) {
                 // Roboter schläft oder ist aus: Instanz bleibt in Ordnung, Warnung erst nach 24 h am Stück.
@@ -1199,6 +1205,7 @@ class RoboHubGeraet extends IPSModule
 
         $this->SetValue('Erreichbar', (bool)($daten['online'] ?? true));
         if ((bool)($daten['online'] ?? true)) {
+            $this->SetBuffer('Verpasst', '0');
             $this->wiederErreichbar();   // auch per Echtzeit-Meldung
         }
         if (is_array($daten['befehle'] ?? null)) {
@@ -1678,6 +1685,8 @@ class RoboHubGeraet extends IPSModule
 
     /** Ab hier gilt ein dauerhaft schweigender Roboter als Störung (eine Warnung, keine je Abruf). */
     private const OFFLINE_WARNUNG_S = 86400;
+    // So viele Abrufe in Folge ohne Antwort des Roboters, bis „Erreichbar" auf false geht (0.67.7).
+    private const VERPASST_GRENZE = 2;
 
     private function offlineMerken(): void
     {

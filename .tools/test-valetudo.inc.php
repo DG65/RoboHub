@@ -244,6 +244,7 @@ check('Ablehnung durch Valetudo wird gemeldet', strpos($t, '⛔') === 0 && strpo
 FakeValetudo::$status = [];
 FakeValetudo::$erreichbar = false;
 $vtr->Aktualisieren();
+$vtr->Aktualisieren();   // erst der zweite verpasste Abruf in Folge setzt „Erreichbar" auf false (0.67.7)
 check('Roboter aus: „nicht erreichbar", Konto bleibt angemeldet', variable(9850, 'Erreichbar')['value'] === false && $vtk->ReadAttributeString('Buendel') !== '');
 FakeValetudo::$erreichbar = true;
 

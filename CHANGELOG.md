@@ -2,6 +2,13 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.7 (09.12.2026)
+
+- **„Erreichbar“ erst nach zwei verpassten Abrufen in Folge auf false** (Forum alsk1 144636/239: Aussetzer von 3–8 s bzw. gut 1 min,
+  alle Roboter, u. a. 02:26 nachts und 08:00/18:00). Nur bei „Roboter antwortet nicht“ (`offline`); Fehler von Konto/Cloud
+  (Anmeldung, Sperrfrist …) setzen weiterhin sofort false. Zähler im Puffer `Verpasst`, zurück bei jeder Antwort (auch Echtzeit).
+  Meldung „💤“, Status 102 und 24-h-Warnung unverändert. Herstellerneutral. Prüfstand (Roborock, Valetudo), 2 Gegenproben gefangen.
+
 ## 0.67.6 (07.12.2026)
 
 - **Fix: Rückgabetext von `ROBO_RaeumeLaden` übersetzt Raumtypen** — die Namensliste ging ohne `RoboHubText::raum()` in den Text, Räume ohne
