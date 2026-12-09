@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.67.8' => [
+            '• Fixed: Dreame/MOVA real-time after a Symcon update (e.g. to 10.0): if the connection instance rejects the vendor certificate under the new version, RoboHub now closes it for 24 h and keeps polling – instead of a reconnect attempt and log entry every minute.',
+        ],
         '0.67.7' => [
             '• Changed: "Reachable" only switches to false after two polls in a row without an answer from the robot – single dropouts of a few seconds no longer show the robot as offline.',
         ],

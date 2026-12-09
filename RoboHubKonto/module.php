@@ -123,6 +123,10 @@ class RoboHubKonto extends IPSModule
         // Echtzeit unter Symcon 9.1 (Rust-TLS): Zertifikate mit Beginn vor 1970 werden abgelehnt.
         // Scheitert der Socket, ohne je verbunden gewesen zu sein, wird er 24 h geschlossen.
         $this->RegisterAttributeBoolean('EchtzeitJeVerbunden', false);
+        // 0.67.8: unter welcher Symcon-Version (IPS_GetKernelVersion) die Echtzeit zuletzt stand. Nach dem Wechsel auf
+        // eine neue Version (z. B. 10.0) zählt eine frühere Verbindung nicht mehr — sonst versucht der Socket unter
+        // Rust-TLS minütlich vergeblich neu (Meldung „invalid peer certificate: BadEncoding“, Privat 09.12.2026).
+        $this->RegisterAttributeString('EchtzeitVerbundenUnter', '');
         $this->RegisterAttributeInteger('EchtzeitGesperrtBis', 0);
         // Roborock: Daueranmeldung abgewiesen (Drosselung) → bis dahin weder Dauer- noch Einzelverbindungen (0.50.0).
         $this->RegisterAttributeInteger('EchtzeitPauseBis', 0);
@@ -162,6 +166,7 @@ class RoboHubKonto extends IPSModule
         }
         $this->aktualisiereStatus();
         // Bestandskonten, deren Echtzeit schon lief, nie wegen eines späteren Fehlers sperren.
+        // Nur das Merkmal, nicht die Version: Der Stand „verbunden“ kann noch von vor einem Symcon-Update stammen.
         if ((json_decode((string)$this->ReadAttributeString('Mqtt'), true)['zustand'] ?? '') === 'verbunden') {
             $this->WriteAttributeBoolean('EchtzeitJeVerbunden', true);
         }
@@ -174,8 +179,10 @@ class RoboHubKonto extends IPSModule
         $this->socketBenennen();
         $this->echtzeitKonfigurieren(false);
         // Steht die Verbindung schon beim Start im Fehlerstatus, kommt kein Statuswechsel mehr (Nr. 27).
-        if ($this->ReadAttributeBoolean('EchtzeitJeVerbunden') && $this->elternImFehler() && $this->ReadAttributeInteger('WsFehler') === 0) {
+        if ($this->echtzeitJeVerbunden() && $this->elternImFehler() && $this->ReadAttributeInteger('WsFehler') === 0) {
             $this->neuVerbindenPlanen();
+        } elseif (!$this->echtzeitJeVerbunden() && $this->echtzeitArt() === 'mqtt' && $this->elternImFehler()) {
+            $this->echtzeitSperren();   // schon beim Start gescheitert (z. B. nach dem Update auf eine Rust-Version)
         }
     }
 
@@ -212,7 +219,7 @@ class RoboHubKonto extends IPSModule
             if (($Data[0] ?? 0) === IS_ACTIVE) {
                 $this->neuVerbindenErfolgreich();
                 $this->mqttAnmelden();
-            } elseif ((int)($Data[0] ?? 0) >= 200 && !$this->ReadAttributeBoolean('EchtzeitJeVerbunden')
+            } elseif ((int)($Data[0] ?? 0) >= 200 && !$this->echtzeitJeVerbunden()
                 && $this->ReadPropertyBoolean('Echtzeit') && $this->ReadAttributeString('Buendel') !== '') {
                 $this->echtzeitSperren();
             } else {
@@ -528,6 +535,25 @@ class RoboHubKonto extends IPSModule
     }
 
     /**
+     * Stand die Echtzeit schon einmal unter der laufenden Symcon-Version? Altbestand ohne Versionsvermerk zählt nur
+     * vor 9.1 — ab 9.1 (Rust-TLS) kann eine frühere Verbindung unter 9.0 nichts über die jetzige Prüfung aussagen.
+     */
+    private function echtzeitJeVerbunden(): bool
+    {
+        if (!$this->ReadAttributeBoolean('EchtzeitJeVerbunden')) {
+            return false;
+        }
+        $unter = $this->ReadAttributeString('EchtzeitVerbundenUnter');
+        return $unter === '' ? version_compare(IPS_GetKernelVersion(), '9.1', '<') : $unter === IPS_GetKernelVersion();
+    }
+
+    private function echtzeitVerbundenMerken(): void
+    {
+        $this->WriteAttributeBoolean('EchtzeitJeVerbunden', true);
+        $this->WriteAttributeString('EchtzeitVerbundenUnter', IPS_GetKernelVersion());
+    }
+
+    /**
      * Der Socket ist gescheitert, bevor je eine Echtzeit-Verbindung stand — unter Symcon 9.1
      * (Rust-TLS) lehnt er die Herstellerzertifikate ab (Beginn 31.12.1969, rustls-webpki
      * unterstützt nichts vor 1970). Statt Fehlerstatus: Socket schließen, Grund nennen,
@@ -536,7 +562,7 @@ class RoboHubKonto extends IPSModule
     private function echtzeitSperren(): void
     {
         $this->WriteAttributeInteger('EchtzeitGesperrtBis', time() + 86400);
-        $this->protokolliere(RoboHubText::t('Real-time connection fails (under Symcon 9.1 the certificate of the vendor server is rejected) — connection closed for 24 h, polling continues.'), KL_WARNING);
+        $this->protokolliere(RoboHubText::t('Real-time connection fails (since Symcon 9.1 the certificate of the vendor server is rejected) — connection closed for 24 h, polling continues.'), KL_WARNING);
         $this->echtzeitKonfigurieren(false);
         $this->mqttStand(['zustand' => 'zertifikat']);
     }
@@ -885,7 +911,7 @@ class RoboHubKonto extends IPSModule
     {
         if ($status === IS_ACTIVE) {
             $this->neuVerbindenErfolgreich();
-            $this->WriteAttributeBoolean('EchtzeitJeVerbunden', true);
+            $this->echtzeitVerbundenMerken();
             $this->mqttStand(['zustand' => 'verbunden', 'seit' => time(), 'text' => '', 'lebenszeichen' => time(),
                 'topics' => count(json_decode((string)$this->ReadAttributeString('Geraete'), true) ?: [])]);
             $t = $this->treiber();
@@ -1098,7 +1124,7 @@ class RoboHubKonto extends IPSModule
                     $this->mqttSenden(RoboHubMqtt::subscribe(1, $topics, 0));
                 }
                 $this->SetBuffer('MqttAbos', (string)json_encode($topics));
-                $this->WriteAttributeBoolean('EchtzeitJeVerbunden', true);
+                $this->echtzeitVerbundenMerken();
                 $this->mqttStand(['zustand' => 'verbunden', 'seit' => time(), 'text' => '', 'topics' => count($topics)]);
                 return;
             case RoboHubMqtt::PUBLISH:
@@ -1323,7 +1349,7 @@ class RoboHubKonto extends IPSModule
             case 'fehlt':
                 return RoboHubText::t('⚠️ No connection instance (Client Socket) — please click "Apply".');
             case 'zertifikat':
-                return RoboHubText::t('⚠️ The real-time connection could not be established. Under Symcon 9.1 the connection instance rejects the certificate of the vendor server (it is valid from 31.12.1969, the new TLS check accepts nothing before 1970). RoboHub therefore closed it and polls the robots regularly. Next attempt at %s or via the button.', date('d.m.Y H:i', $this->ReadAttributeInteger('EchtzeitGesperrtBis')));
+                return RoboHubText::t('⚠️ The real-time connection could not be established. Since Symcon 9.1 the connection instance rejects the certificate of the vendor server (it is valid from 31.12.1969, the new TLS check accepts nothing before 1970). RoboHub therefore closed it and polls the robots regularly. Next attempt at %s or via the button.', date('d.m.Y H:i', $this->ReadAttributeInteger('EchtzeitGesperrtBis')));
             default:
                 return $this->ReadAttributeString('Buendel') === '' ? RoboHubText::t('ℹ️ Real-time starts after sign-in.') : RoboHubText::t('ℹ️ Real-time not connected yet.');
         }

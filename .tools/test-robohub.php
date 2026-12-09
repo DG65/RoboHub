@@ -33,6 +33,7 @@ $GLOBALS['LOG'] = [];
 $GLOBALS['INST'] = [];     // InstanceID => Modulobjekt
 
 function IPS_GetKernelRunlevel(): int { return KR_READY; }
+function IPS_GetKernelVersion(): string { return $GLOBALS['KERNEL_VERSION'] ?? '9.0'; }
 function IPS_Sleep(int $ms): void {}
 function IPS_SetHidden(int $id, bool $v): bool { $GLOBALS['OBJ'][$id]['hidden'] = $v; return true; }
 function IPS_GetObject(int $id): array { return ['ObjectIsHidden' => (bool)($GLOBALS['OBJ'][$id]['hidden'] ?? false), 'ObjectIdent' => $GLOBALS['OBJ'][$id]['ident'] ?? '']; }
@@ -1659,6 +1660,31 @@ $konto->MessageSink(0, $socket->InstanceID, IM_CHANGESTATUS, [IS_ACTIVE]);
 check('Nr. 27: verbunden → Zähler zurück, Wiederherstellung gemeldet', $konto->ReadAttributeInteger('WsFehler') === 0
     && count(array_filter($GLOBALS['LOG'], function ($m) { return strpos($m, 'restored after 15') !== false || strpos($m, 'nach 15 Versuch') !== false; })) === 1, end($GLOBALS['LOG']));
 mqttVomServer($konto, "\x20\x02\x00\x00");
+
+// 0.67.8 (Privat 09.12.2026, Symcon 10.0 „Ninja“: minütlich „invalid peer certificate: BadEncoding“): Eine Verbindung unter
+// einer früheren Symcon-Version zählt nach dem Update nicht mehr — sonst versucht der Socket ewig vergeblich neu.
+check('verbunden → laufende Symcon-Version wird vermerkt', $konto->ReadAttributeString('EchtzeitVerbundenUnter') === '9.0');
+$GLOBALS['KERNEL_VERSION'] = '10.0';
+$konto->MessageSink(0, $socket->InstanceID, IM_CHANGESTATUS, [200]);
+check('nach Update auf 10.0: Socket scheitert, bevor er unter 10.0 je verbunden war → 24 h geschlossen statt Dauer-Neuversuch',
+    $konto->ReadAttributeInteger('EchtzeitGesperrtBis') > time() + 86000 && json_decode($konto->GetConfigurationForParent(), true)['Open'] === false);
+$konto->WriteAttributeInteger('EchtzeitGesperrtBis', 0);
+$konto->WriteAttributeString('EchtzeitVerbundenUnter', '');   // Altbestand vor 0.67.8: nur das Merkmal, keine Version
+$konto->WriteAttributeInteger('WsFehler', 0);
+$socket->status = 200;
+$konto->ApplyChanges();
+check('Altbestand ohne Versionsvermerk unter 10.0, Socket schon beim Start im Fehler → ebenfalls geschlossen (kein Statuswechsel nötig)',
+    $konto->ReadAttributeInteger('EchtzeitGesperrtBis') > time() + 86000 && json_decode($konto->GetConfigurationForParent(), true)['Open'] === false);
+$GLOBALS['KERNEL_VERSION'] = '9.0';
+$konto->WriteAttributeInteger('EchtzeitGesperrtBis', 0);
+$konto->WriteAttributeInteger('WsFehler', 0);
+$konto->ApplyChanges();
+check('… derselbe Altbestand unter 9.0 gilt weiter als verbunden → normales Neuverbinden, keine Sperre',
+    $konto->ReadAttributeInteger('EchtzeitGesperrtBis') === 0 && ($konto->timers['Verbindung'] ?? 0) === 5000);
+$socket->status = 102;
+$konto->MessageSink(0, $socket->InstanceID, IM_CHANGESTATUS, [IS_ACTIVE]);
+mqttVomServer($konto, "\x20\x02\x00\x00");
+check('… nach erfolgreicher Verbindung wieder mit Version vermerkt', $konto->ReadAttributeString('EchtzeitVerbundenUnter') === '9.0' && $konto->ReadAttributeInteger('WsFehler') === 0);
 
 // Sauger 2000: vollständiger Stand aus früheren Abrufen liegt vor. Push 2.1 = 1 (saugt) + Akku, in zwei Stücken.
 $topic = '/status/-112663880/' . $b['uid'] . '/dreame.vacuum.r95475/eu/';

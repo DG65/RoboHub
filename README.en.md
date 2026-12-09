@@ -143,7 +143,7 @@ MQTT connection to the vendor's server. When something changes on the robot — 
 error, station —, it shows up immediately in Symcon and on the tile. The connection runs via
 an automatically created Client Socket instance; the server certificate is checked against the
 vendor's certificate authority (certificate and server name), foreign servers
-are rejected. **Symcon 9.1 (Rust):** there the new TLS check rejects the certificates of the
+are rejected. **Symcon 9.1 and later (Rust, also 10.0):** there the new TLS check rejects the certificates of the
 Dreame/MOVA real-time server (they are valid from 31.12.1969; nothing before 1970 is supported). RoboHub
 then closes the connection itself and only polls; once a day it tries real-time again.
 Regular polling remains as a safety net; the fast

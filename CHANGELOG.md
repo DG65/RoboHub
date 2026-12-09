@@ -2,6 +2,16 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.8 (09.12.2026)
+
+- **Dreame/MOVA-Echtzeit nach Symcon-Update** (Privat 09.12.2026 auf Symcon 10.0 „Ninja“ 10372: Meldungsprotokoll minütlich
+  „Wiederverbinden … fehlgeschlagen = invalid peer certificate: BadEncoding“). Ursache wie unter 9.1: Die Dreame/MOVA-Kette
+  (Server, „GlobalSign Organization Validation CA“, „GlobalSign Root CA“ — eigene Dreame-Zertifikate) gilt ab 31.12.1969
+  (UTCTime 691231160000Z); die Rust-TLS-Prüfung akzeptiert nichts vor 1970. Die 24-h-Sperre griff nur bei Konten, deren Echtzeit
+  nie verbunden war — Dietmars Konten waren unter 9.0 verbunden. Neu: Attribut `EchtzeitVerbundenUnter` (IPS_GetKernelVersion);
+  eine frühere Verbindung zählt nur unter derselben Version, Altbestand ohne Vermerk nur vor 9.1. Steht der Socket schon beim
+  Start im Fehler, sperrt ApplyChanges sofort. Texte „unter Symcon 9.1“ → „seit Symcon 9.1“. Prüfstand + 3 Gegenproben gefangen.
+
 ## 0.67.7 (09.12.2026)
 
 - **„Erreichbar“ erst nach zwei verpassten Abrufen in Folge auf false** (Forum alsk1 144636/239: Aussetzer von 3–8 s bzw. gut 1 min,

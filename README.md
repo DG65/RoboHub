@@ -141,7 +141,7 @@ MQTT-Verbindung zum Server des Herstellers. Ändert sich etwas am Roboter — Zu
 Fehler, Station —, steht es sofort in Symcon und auf der Kachel. Die Verbindung läuft über
 eine automatisch angelegte Client-Socket-Instanz; das Server-Zertifikat wird gegen die
 Zertifizierungsstelle des Herstellers geprüft (Zertifikat und Servername), fremde Server
-werden abgelehnt. **Symcon 9.1 (Rust):** Dort lehnt die neue TLS-Prüfung die Zertifikate des
+werden abgelehnt. **Ab Symcon 9.1 (Rust, auch 10.0):** Dort lehnt die neue TLS-Prüfung die Zertifikate des
 Dreame/MOVA-Echtzeitservers ab (sie gelten ab 31.12.1969, unterstützt wird nichts vor 1970). RoboHub
 schließt die Verbindung dann selbst und fragt nur ab; einmal am Tag versucht es die Echtzeit erneut.
 Die regelmäßige Abfrage bleibt als Sicherheitsnetz, die schnelle
