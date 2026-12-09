@@ -188,6 +188,9 @@
   Zertifikate beginnen 31.12.1969, rustls-webpki unterstützt nichts vor 1970 (`BadDerTime`). Seit 0.18.4:
   Socket-Fehler ohne je erfolgte Verbindung → Echtzeit 24 h geschlossen (`EchtzeitGesperrtBis`), Grund im
   Formular, Abfrage läuft. An Symcon gemeldet (Dietmar). Keine Lockerung der Prüfung (Dietmars Entscheidung).
+- **Symcon 10.0 „Ninja“ (Privat 09.12.2026):** gleiche Ursache, Meldung jetzt `invalid peer certificate: BadEncoding` (rustls fasst
+  webpki BadDer/BadDerTime so zusammen). Seit 0.67.8 zählt „schon verbunden“ nur unter derselben Symcon-Version
+  (`EchtzeitVerbundenUnter`), sonst minütlicher Neuversuch bei Konten, die unter 9.0 verbunden waren.
 - Private Wurzel-CA in `RoboHubDreame::MQTT_WURZEL` (gültig bis 2969). SAN deckt `*.mt.<region>.iot.dreame.tech`
   und `*.mt.<region>.iot.mova-tech.com`. Nie auf `VerifyPeer=false` zurückfallen, ohne mit Dietmar zu sprechen.
 - Bytes über den Socket als UTF-8 (`mb_convert_encoding … ISO-8859-1`), Empfangspuffer base64 in `SetBuffer`.
