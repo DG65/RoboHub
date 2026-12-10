@@ -89,8 +89,10 @@ MrY=
 PEM;
 
     // Zustandscodes (data/v1/v1_code_mappings.py RoborockStateCode).
+    // 1 „Startet" = Hochfahren (nachts nach dem Firmware-Neustart, Forum alsk1 144636/246), keine Reinigung — wie
+    // Home Assistant (roborock/vacuum.py: starting → IDLE). Ein Reinigungsstart läuft direkt über 5/18.
     private const ZUSTAND = [
-        1 => ['Starting', RoboHubModell::ZUSTAND_REINIGT],
+        1 => ['Starting', RoboHubModell::ZUSTAND_BEREIT],
         2 => ['Disconnected from charger', RoboHubModell::ZUSTAND_BEREIT],
         3 => ['Ready', RoboHubModell::ZUSTAND_BEREIT],
         4 => ['Remote control', RoboHubModell::ZUSTAND_REINIGT],

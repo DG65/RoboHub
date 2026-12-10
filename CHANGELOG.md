@@ -2,6 +2,13 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.9 (10.12.2026)
+
+- **Roborock-Zustand 1 „Startet“ = Bereit statt Reinigt** (Forum alsk1 144636/246: 03:36:47 „Startet (1)“ 16 s lang, danach
+  „Lädt (8)“ — nächtliches Hochfahren, wie lugge #222 um 03:26). Bisher wurde daraus „Reinigt“ (kurze Schein-Reinigung,
+  Live-Karte startete). Wie Home Assistant (roborock/vacuum.py, Apache-2.0: starting → IDLE). Reinigungsstarts laufen über
+  5/18. Herstellerzustand bleibt „Startet (1)“. Prüfstand + Gegenprobe gefangen.
+
 ## 0.67.8 (09.12.2026)
 
 - **Dreame/MOVA-Echtzeit nach Symcon-Update** (Privat 09.12.2026 auf Symcon 10.0 „Ninja“ 10372: Meldungsprotokoll minütlich

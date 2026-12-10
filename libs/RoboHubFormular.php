@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.67.9' => [
+            '• Fixed (Roborock): status 1 "Starting" (the robot booting, e.g. after its nightly restart) now counts as "Ready" instead of "Cleaning" – no more short false cleaning starts at night.',
+        ],
         '0.67.8' => [
             '• Fixed: Dreame/MOVA real-time after a Symcon update (e.g. to 10.0): if the connection instance rejects the vendor certificate under the new version, RoboHub now closes it for 24 h and keeps polling – instead of a reconnect attempt and log entry every minute.',
         ],
