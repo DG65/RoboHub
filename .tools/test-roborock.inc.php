@@ -393,6 +393,26 @@ check('Lautstärke 90, schaltbar', variable(4100, 'Lautstaerke')['value'] === 90
 $kd = kachelJson($rr->GetVisualizationTile());
 check('Kachel: Saugstufen-Auswahl aus dem Treiber, dazu der Reinigungsmodus (Wischmodul)', in_array([102, 'Ausgewogen'], $kd['startWahl']['saug'] ?? [], true) && in_array([0, 'Saugen'], $kd['startWahl']['modus'] ?? [], true));
 
+// 0.67.11 (Forum lugge 144636/250): Saros 20 beantwortet von 5 gleichzeitigen Anfragen oft nur 3–4 → fehlende einzeln neu fragen.
+$rpcVorher = count(FakeRoborock::$rpc);
+FakeRoborock::$antworten['get_sound_volume'] = ['__folge' => ['__still', [77]]];
+FakeRoborock::$antworten['get_dnd_timer'] = ['__folge' => ['__still', '__still']];
+$rr->Aktualisieren();
+check('fehlende Antworten einzeln neu gefragt (nur die fehlenden, je eine Wiederholung): Lautstärke kommt mit der Wiederholung (77)',
+    variable(4100, 'Lautstaerke')['value'] === 77
+    && array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher) === ['get_status', 'get_consumable', 'get_clean_summary', 'get_dnd_timer', 'get_sound_volume', 'get_dnd_timer', 'get_sound_volume'],
+    implode(',', array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher)));
+$rpcVorher = count(FakeRoborock::$rpc);
+FakeRoborock::$antworten['get_sound_volume'] = [90];
+FakeRoborock::$antworten['get_dnd_timer'] = '__still';
+$alleStill = array_fill_keys(['get_status', 'get_consumable', 'get_clean_summary', 'get_dnd_timer', 'get_sound_volume'], '__still');
+$vorStill = FakeRoborock::$antworten;
+FakeRoborock::$antworten = array_merge(FakeRoborock::$antworten, $alleStill);
+$rr->Aktualisieren();
+check('… antwortet der Roboter gar nicht, keine Wiederholung (Offline-Fall bleibt so schnell wie bisher)',
+    count(FakeRoborock::$rpc) - $rpcVorher === 5, implode(',', array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher)));
+FakeRoborock::$antworten = $vorStill;
+FakeRoborock::$antworten['get_dnd_timer'] = $fx('get_dnd');
 FakeRoborock::$antworten['get_sound_volume'] = '__still';
 $rr->Aktualisieren();
 check('ein Block ohne Antwort: Rest trotzdem übernommen', variable(4100, 'Akku')['value'] === 100);
@@ -897,7 +917,12 @@ FakeRoborock::$antworten = $alle;
 FakeRoborock::$sitzungen = [];
 FakeRoborock::$rpc = [];
 $srv->veroeffentlicht = [];
+$GLOBALS['SEM_LOG'] = [];
 $t = $rr->Aktualisieren();
+$semAnfrage = array_values(array_filter($GLOBALS['SEM_LOG'], function ($n) { return strpos($n, '.Anfrage.') !== false; }));
+check('0.67.11 (lugge #250): Anfragen an denselben Roboter laufen über eine Semaphore je Roboter nacheinander (betreten und wieder verlassen)',
+    count($semAnfrage) >= 2 && $semAnfrage[0] === '+RoboHub.' . $rk->InstanceID . '.Anfrage.' . md5('rr/m/o/user123/19648f94/abc123')
+    && $semAnfrage === array_merge(...array_fill(0, intdiv(count($semAnfrage), 2), [$semAnfrage[0], '-' . substr($semAnfrage[0], 1)])), json_encode($semAnfrage));
 check('Abruf über die dauerhafte Verbindung: keine eigene Sitzung, Anfragen per PUBLISH rr/m/i, Antworten verarbeitet',
     FakeRoborock::$sitzungen === [] && in_array('rr/m/i/user123/19648f94/abc123', $srv->veroeffentlicht, true)
     && array_slice(array_column(FakeRoborock::$rpc, 0), 0, 5) === ['get_status', 'get_consumable', 'get_clean_summary', 'get_dnd_timer', 'get_sound_volume']

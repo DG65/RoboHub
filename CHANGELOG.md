@@ -2,6 +2,19 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.11 (11.12.2026)
+
+- **Roborock: fehlende Antworten einzeln nachfragen, Anfragen je Roboter nacheinander** (Forum lugge 144636/250, Saros 20,
+  Mitschnitt 09:35–12:08). Von den 5 gleichzeitig gesendeten Abrufanfragen kamen fast immer nur 3–4 Antworten, alle in derselben
+  Sekunde, danach 9 s Stille bis zur Frist (Client Socket: nur 3–4 PUBLISH zurück — kein Lesefehler in RoboHub). Überlappten sich
+  Anfragen (Abruf + „Jetzt aktualisieren“/„Räume laden“/„Orten“ samt Kartenabruf), blieb der Roboter 30–90 s ganz stumm →
+  „hat auf get_room_mapping/find_me nicht geantwortet“, einmal „Erreichbar“ 31 s false. Jetzt: (1) hat der Roboter mindestens eine
+  Anfrage beantwortet, werden die fehlenden einzeln nacheinander neu gefragt (Frist je 4 s, Debug „ohne Antwort: …“/
+  „Wiederholung: n von m“); bei gar keiner Antwort wie bisher keine Wiederholung. (2) Über die dauerhafte Verbindung läuft je
+  Roboter immer nur eine Anfrage (Semaphore je Thema, höchstens 25 s Warten). python-roborock bevorzugt die lokale Verbindung,
+  das MQTT-Verhalten bei mehreren gleichzeitigen Anfragen ist dort nicht belegt — Wirkung muss lugge zeigen. Prüfstand +
+  3 Gegenproben gefangen.
+
 ## 0.67.10 (11.12.2026)
 
 - **24-h-Echtzeitsperre nur noch für Dreame/MOVA** (Forum alsk1 144636/248: Roborock-Konto „Schnittstelle ist geschlossen“,

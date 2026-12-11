@@ -1188,6 +1188,22 @@ class RoboHubKonto extends IPSModule
     /** Anfrage über die stehende Verbindung: abonnieren (falls neu), senden, Antworten aus dem Postfach lesen. */
     private function ueberDauerverbindung(string $abo, string $ziel, array $rahmen, callable $verarbeite, float $frist): void
     {
+        // 0.67.11 (Forum lugge 144636/250): Überlappen sich Anfragen an denselben Roboter (Abruf läuft, dazu „Orten“, „Räume
+        // laden“ oder „Jetzt aktualisieren“), bleibt der Roborock für Sekunden bis Minuten ganz stumm. Darum je Roboter
+        // nacheinander: die zweite Anfrage wartet, bis die erste fertig ist (höchstens 25 s, dann geht sie trotzdem raus).
+        $sem = 'RoboHub.' . $this->InstanceID . '.Anfrage.' . md5($abo);
+        $gesperrt = IPS_SemaphoreEnter($sem, 25000);
+        try {
+            $this->ueberDauerverbindungSenden($abo, $ziel, $rahmen, $verarbeite, $frist);
+        } finally {
+            if ($gesperrt) {
+                IPS_SemaphoreLeave($sem);
+            }
+        }
+    }
+
+    private function ueberDauerverbindungSenden(string $abo, string $ziel, array $rahmen, callable $verarbeite, float $frist): void
+    {
         $abos = json_decode((string)$this->GetBuffer('MqttAbos'), true) ?: [];
         if (!in_array($abo, $abos, true)) {
             $this->mqttSenden(RoboHubMqtt::subscribe(random_int(2, 65000), [$abo], 0));

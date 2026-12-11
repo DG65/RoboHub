@@ -1458,6 +1458,9 @@ PEM;
      * Mehrere Anfragen in einer MQTT-Sitzung. Rückgabe je Index:
      * ['ergebnis' => …] | ['fehler' => Text] | null (keine Antwort).
      */
+    /** Frist je einzeln wiederholter Anfrage (0.67.11): Antworten kamen im Mitschnitt binnen 1 s. */
+    private const WIEDERHOLUNG_FRIST = 4.0;
+
     protected function rpcMehrere(array $buendel, array $geraet, array $anfragen): array
     {
         $r = (array)$buendel['rriot'];
@@ -1468,18 +1471,23 @@ PEM;
         $duid = (string)$geraet['id'];
         $endpunkt = base64_encode(substr(md5((string)$r['k'], true), 8, 6));
 
-        $rahmen = [];
+        $anfragen = array_values($anfragen);
         $idZuIndex = [];
-        foreach (array_values($anfragen) as $i => [$methode, $params]) {
-            $id = random_int(10000, 32767);
-            while (isset($idZuIndex[$id])) {
+        $bauen = function (array $indizes) use ($anfragen, $schluessel, $endpunkt, &$idZuIndex): array {
+            $rahmen = [];
+            foreach ($indizes as $i) {
+                [$methode, $params] = $anfragen[$i];
                 $id = random_int(10000, 32767);
+                while (isset($idZuIndex[$id])) {
+                    $id = random_int(10000, 32767);
+                }
+                $idZuIndex[$id] = $i;
+                $zeit = time();
+                $nutzlast = self::anfrageNutzlast($id, (string)$methode, $params, $zeit, $endpunkt, bin2hex(random_bytes(16)));
+                $rahmen[] = self::rahmenBauen($nutzlast, $schluessel, random_int(100000, 999999), random_int(10000, 99999), $zeit, self::PROTOKOLL_ANFRAGE);
             }
-            $idZuIndex[$id] = $i;
-            $zeit = time();
-            $nutzlast = self::anfrageNutzlast($id, (string)$methode, $params, $zeit, $endpunkt, bin2hex(random_bytes(16)));
-            $rahmen[] = self::rahmenBauen($nutzlast, $schluessel, random_int(100000, 999999), random_int(10000, 99999), $zeit, self::PROTOKOLL_ANFRAGE);
-        }
+            return $rahmen;
+        };
 
         $ergebnisse = array_fill(0, count($anfragen), null);
         $offen = count($anfragen);
@@ -1494,16 +1502,34 @@ PEM;
                 }
                 $i = $idZuIndex[$antwort['id']];
                 unset($idZuIndex[$antwort['id']]);
+                if ($ergebnisse[$i] !== null) {
+                    continue;   // späte Antwort auf die erste Fassung einer wiederholten Anfrage
+                }
                 $ergebnisse[$i] = $antwort['fehler'] !== null ? ['fehler' => $antwort['fehler']] : ['ergebnis' => $antwort['ergebnis']];
                 $offen--;
             }
             return $offen <= 0;
         };
-        $this->austausch($host, $port, $benutzer, $passwort,
-            'rr/m/o/' . $r['u'] . '/' . $benutzer . '/' . $duid,
-            'rr/m/i/' . $r['u'] . '/' . $benutzer . '/' . $duid,
-            $rahmen, $verarbeite, 10.0);
+        $abo = 'rr/m/o/' . $r['u'] . '/' . $benutzer . '/' . $duid;
+        $ziel = 'rr/m/i/' . $r['u'] . '/' . $benutzer . '/' . $duid;
+        $this->austausch($host, $port, $benutzer, $passwort, $abo, $ziel, $bauen(array_keys($anfragen)), $verarbeite, 10.0);
         $this->dbg('Roborock', count($anfragen) - $offen . ' von ' . count($anfragen) . ' Anfragen beantwortet.');
+        // 0.67.11 (Forum lugge 144636/250): Der Saros 20 beantwortet von 5 gleichzeitig gesendeten Anfragen meist nur 3–4, die
+        // übrigen kommen nie (Mitschnitt: alle Antworten in derselben Sekunde, danach 9 s Stille). Antwortet der Roboter also,
+        // die fehlenden einmal neu fragen — einzeln nacheinander, damit nicht wieder ein ganzer Schwall ankommt.
+        $fehlend = array_keys(array_filter($ergebnisse, function ($e) { return $e === null; }));
+        if ($fehlend !== [] && count($fehlend) < count($anfragen)) {
+            $this->dbg('Roborock', 'ohne Antwort: ' . implode(', ', array_map(function ($i) use ($anfragen) { return (string)$anfragen[$i][0]; }, $fehlend))
+                . ' — einzeln neu gefragt');
+            foreach ($fehlend as $i) {
+                $offen = 1;
+                $this->austausch($host, $port, $benutzer, $passwort, $abo, $ziel, $bauen([$i]), $verarbeite, self::WIEDERHOLUNG_FRIST);
+            }
+            $nachgeholt = count(array_filter($fehlend, function ($i) use ($ergebnisse) { return $ergebnisse[$i] !== null; }));
+            $this->dbg('Roborock', 'Wiederholung: ' . $nachgeholt . ' von ' . count($fehlend) . ' beantwortet.');
+        } elseif ($fehlend !== [] && count($anfragen) > 1) {
+            $this->dbg('Roborock', 'ohne Antwort: alle (' . implode(', ', array_column($anfragen, 0)) . ')');
+        }
         return $ergebnisse;
     }
 

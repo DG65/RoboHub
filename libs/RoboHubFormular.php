@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.67.11' => [
+            '• Improved (Roborock): if the robot answers only some of the requests of an update (seen with the Saros 20: often 3–4 of 5), RoboHub asks again for the missing ones, one at a time. Requests to the same robot no longer overlap (e.g. "Locate" or "Load rooms" during an update) – the robot then sometimes stayed silent for a minute, which caused "did not respond to …" messages.',
+        ],
         '0.67.10' => [
             '• Fixed (0.67.8/0.67.9): Roborock and other non-Dreame accounts could have their real-time connection closed for 24 h after a short dropout ("interface is closed"), as if the certificate had been rejected. This lock now only applies to Dreame/MOVA; the update reopens the connection right away.',
         ],

@@ -41,7 +41,7 @@ function IPS_GetObjectIDByIdent(string $ident, int $parent) {
     foreach ($GLOBALS['OBJ'] as $id => $o) { if ($o['ident'] === $ident && $o['parent'] === $parent) { return $id; } }
     return false;
 }
-function IPS_SemaphoreEnter(string $n, int $ms): bool { return true; }
+function IPS_SemaphoreEnter(string $n, int $ms): bool { $GLOBALS['SEM_LOG'][] = '+' . $n; return true; }
 // Medienobjekte (Kartenbild als PNG, 0.42.0)
 const MEDIATYPE_IMAGE = 1;
 function IPS_CreateMedia(int $typ): int { $id = $GLOBALS['NEXT']++; $GLOBALS['OBJ'][$id] = ['ident' => '', 'parent' => 0, 'media' => $typ, 'name' => '', 'inhalt' => null]; return $id; }
@@ -58,7 +58,7 @@ function IPS_GetMedia(int $id): array { return ['MediaFile' => $GLOBALS['OBJ'][$
 $GLOBALS['URL_ANTWORT'] = [];
 $GLOBALS['URL_ABRUFE'] = [];
 function Sys_GetURLContentEx(string $url, array $opt) { $GLOBALS['URL_ABRUFE'][] = $url; return $GLOBALS['URL_ANTWORT'][$url] ?? false; }
-function IPS_SemaphoreLeave(string $n): bool { return true; }
+function IPS_SemaphoreLeave(string $n): bool { $GLOBALS['SEM_LOG'][] = '-' . $n; return true; }
 const KL_MESSAGE = 10201;
 const KL_WARNING = 10204;
 function IPS_GetLibrary(string $guid): array { $l = json_decode(file_get_contents(dirname(__DIR__) . '/library.json'), true); return ['Version' => $l['version'] . '-beta.1', 'Build' => $l['build']]; }
