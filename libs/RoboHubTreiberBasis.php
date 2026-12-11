@@ -36,6 +36,16 @@ abstract class RoboHubTreiberBasis implements RoboHubTreiber
         return false;
     }
 
+    /**
+     * Beginnt die Zertifikatskette des Echtzeit-Servers vor 1970? Dann lehnt Symcon ab 9.1 (Rust-TLS) sie ab und das Konto
+     * schließt die Echtzeit 24 h, statt ewig neu zu verbinden. Standard: nein — Fehler gelten als Störung, das Konto verbindet
+     * selbst neu (Forum alsk1 144636/248: Roborock fälschlich gesperrt).
+     */
+    public function zertifikatVor1970(): bool
+    {
+        return false;
+    }
+
     public function mqttZiel(array $geraete, array $buendel): array
     {
         return ['', 0];

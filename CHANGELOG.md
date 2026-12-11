@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.10 (11.12.2026)
+
+- **24-h-Echtzeitsperre nur noch für Dreame/MOVA** (Forum alsk1 144636/248: Roborock-Konto „Schnittstelle ist geschlossen“,
+  ließ sich nicht aktivieren). Seit 0.67.8 zählt eine frühere Verbindung nur unter derselben Symcon-Version; Altbestand ohne
+  Vermerk galt ab 9.1 als „nie verbunden“ — der nächste Abriss (z. B. nächtlicher Neustart des Roboters) löste dann bei
+  jedem Hersteller die Zertifikatssperre aus. Die Sperre ist aber nur für Ketten vor 1970 gedacht: neues Treibermerkmal
+  `zertifikatVor1970()` (Standard nein, Dreame/MOVA ja). Alle anderen verbinden selbst neu (Nr. 27); eine bestehende Sperre
+  hebt ApplyChanges sofort auf. Prüfstand + 2 Gegenproben gefangen.
+
 ## 0.67.9 (10.12.2026)
 
 - **Roborock-Zustand 1 „Startet“ = Bereit statt Reinigt** (Forum alsk1 144636/246: 03:36:47 „Startet (1)“ 16 s lang, danach

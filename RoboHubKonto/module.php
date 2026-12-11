@@ -177,12 +177,17 @@ class RoboHubKonto extends IPSModule
         }
         $this->elternBeobachten();
         $this->socketBenennen();
+        // 0.67.10: Die 24-h-Sperre gilt nur Herstellern mit Zertifikat vor 1970 (Dreame/MOVA). Eine Sperre aus 0.67.8/0.67.9
+        // bei anderen Herstellern (Forum alsk1 144636/248, Roborock „Schnittstelle ist geschlossen“) sofort aufheben.
+        if ($this->ReadAttributeInteger('EchtzeitGesperrtBis') > time() && !$this->zertifikatSperreMoeglich()) {
+            $this->WriteAttributeInteger('EchtzeitGesperrtBis', 0);
+        }
         $this->echtzeitKonfigurieren(false);
         // Steht die Verbindung schon beim Start im Fehlerstatus, kommt kein Statuswechsel mehr (Nr. 27).
-        if ($this->echtzeitJeVerbunden() && $this->elternImFehler() && $this->ReadAttributeInteger('WsFehler') === 0) {
-            $this->neuVerbindenPlanen();
-        } elseif (!$this->echtzeitJeVerbunden() && $this->echtzeitArt() === 'mqtt' && $this->elternImFehler()) {
+        if ($this->zertifikatSperreFaellig() && $this->echtzeitArt() === 'mqtt' && $this->elternImFehler()) {
             $this->echtzeitSperren();   // schon beim Start gescheitert (z. B. nach dem Update auf eine Rust-Version)
+        } elseif (!$this->zertifikatSperreFaellig() && $this->elternImFehler() && $this->ReadAttributeInteger('WsFehler') === 0) {
+            $this->neuVerbindenPlanen();
         }
     }
 
@@ -219,7 +224,7 @@ class RoboHubKonto extends IPSModule
             if (($Data[0] ?? 0) === IS_ACTIVE) {
                 $this->neuVerbindenErfolgreich();
                 $this->mqttAnmelden();
-            } elseif ((int)($Data[0] ?? 0) >= 200 && !$this->echtzeitJeVerbunden()
+            } elseif ((int)($Data[0] ?? 0) >= 200 && $this->zertifikatSperreFaellig()
                 && $this->ReadPropertyBoolean('Echtzeit') && $this->ReadAttributeString('Buendel') !== '') {
                 $this->echtzeitSperren();
             } else {
@@ -545,6 +550,23 @@ class RoboHubKonto extends IPSModule
         }
         $unter = $this->ReadAttributeString('EchtzeitVerbundenUnter');
         return $unter === '' ? version_compare(IPS_GetKernelVersion(), '9.1', '<') : $unter === IPS_GetKernelVersion();
+    }
+
+    /** Kann der Echtzeit-Server dieses Herstellers an Symcons Zertifikatsprüfung scheitern (Kette vor 1970)? */
+    private function zertifikatSperreMoeglich(): bool
+    {
+        $treiber = $this->treiberNeu();
+        return method_exists($treiber, 'zertifikatVor1970') && $treiber->zertifikatVor1970();
+    }
+
+    /**
+     * Socket-Fehler = Zertifikat abgelehnt? Nur bei Herstellern mit Kette vor 1970 und nur, solange unter dieser
+     * Symcon-Version nie eine Verbindung stand. Alle anderen verbinden selbst neu (Nr. 27) — bis 0.67.9 sperrte das auch
+     * Roborock-Konten 24 h, sobald die Verbindung nach dem Update einmal abriss (Forum alsk1 144636/248).
+     */
+    private function zertifikatSperreFaellig(): bool
+    {
+        return !$this->echtzeitJeVerbunden() && $this->zertifikatSperreMoeglich();
     }
 
     private function echtzeitVerbundenMerken(): void

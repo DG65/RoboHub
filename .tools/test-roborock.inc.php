@@ -1099,4 +1099,22 @@ $rk->WriteAttributeInteger('WarteBis', 0);
 $srv->connack = 0;
 $rk->MessageSink(0, 4990, IM_CHANGESTATUS, [IS_ACTIVE]);
 check('angenommen → Pausenstufe zurück auf 0', $rk->ReadAttributeInteger('EchtzeitPauseStufe') === 0);
+// 0.67.10 (Forum alsk1 144636/248): Roborock-Konto nach dem Update auf 0.67.8/9 unter Symcon ≥ 9.1 — Altbestand ohne
+// Versionsvermerk. Ein Verbindungsabriss (z. B. nächtlicher Neustart) darf NICHT die Dreame-Zertifikatssperre auslösen.
+$GLOBALS['KERNEL_VERSION'] = '10.0';
+$rk->WriteAttributeString('EchtzeitVerbundenUnter', '');
+$rk->WriteAttributeInteger('EchtzeitGesperrtBis', 0);
+$rk->WriteAttributeInteger('WsFehler', 0);
+$rk->MessageSink(0, 4990, IM_CHANGESTATUS, [200]);
+check('Roborock unter 10.0 ohne Versionsvermerk: Abriss → selbst neu verbinden, keine 24-h-Zertifikatssperre (alsk1 #248)',
+    $rk->ReadAttributeInteger('EchtzeitGesperrtBis') === 0 && ($rk->timers['Verbindung'] ?? 0) > 0
+    && json_decode($rk->GetConfigurationForParent(), true)['Open'] === true, json_encode($rk->timers));
+$rk->WriteAttributeInteger('EchtzeitGesperrtBis', time() + 86000);   // Sperre aus 0.67.8/0.67.9
+$rk->WriteAttributeInteger('WsFehler', 0);
+$rk->ApplyChanges();
+check('… eine vorhandene Sperre aus 0.67.8/9 hebt das Update auf, Socket wieder offen',
+    $rk->ReadAttributeInteger('EchtzeitGesperrtBis') === 0 && json_decode($rk->GetConfigurationForParent(), true)['Open'] === true);
+$GLOBALS['KERNEL_VERSION'] = '9.0';
+$rk->WriteAttributeInteger('WsFehler', 0);
+$rk->MessageSink(0, 4990, IM_CHANGESTATUS, [IS_ACTIVE]);
 check('Mi-Home-Roborock bleibt ohne Konto-Verbindung (Befehle lokal per miIO)', (new RoboHubXiaomi())->echtzeitMoeglich() === false);

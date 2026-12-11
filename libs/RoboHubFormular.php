@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.67.10' => [
+            '• Fixed (0.67.8/0.67.9): Roborock and other non-Dreame accounts could have their real-time connection closed for 24 h after a short dropout ("interface is closed"), as if the certificate had been rejected. This lock now only applies to Dreame/MOVA; the update reopens the connection right away.',
+        ],
         '0.67.9' => [
             '• Fixed (Roborock): status 1 "Starting" (the robot booting, e.g. after its nightly restart) now counts as "Ready" instead of "Cleaning" – no more short false cleaning starts at night.',
         ],

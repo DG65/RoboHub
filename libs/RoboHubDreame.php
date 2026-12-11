@@ -432,6 +432,12 @@ class RoboHubDreame extends RoboHubTreiberBasis
         return true;
     }
 
+    /** Dreame/MOVA-Kette beginnt am 31.12.1969 — Symcon ab 9.1 lehnt sie ab (BadDerTime, unter 10.0 BadEncoding). */
+    public function zertifikatVor1970(): bool
+    {
+        return true;
+    }
+
     public function normalisiere(string $modell, array $p): array
     {
         return self::klasseVon($modell) === RoboHubModell::KLASSE_MAEHER
