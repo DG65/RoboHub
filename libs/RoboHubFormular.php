@@ -26,6 +26,10 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.67.12' => [
+            '• Changed (Roborock): an update now asks only for the state plus one of the less urgent values (consumables, statistics, Do not disturb, volume – taking turns) instead of all five at once. The Saros 20 answers only a few requests in quick succession; this left gaps and made the room query fail ("did not respond to get_room_mapping"). Only the state is asked again if it is missing.',
+            '• Fixed (Roborock): no more "Socket is not connected" warning when a request falls into the moment the real-time connection is being rebuilt.',
+        ],
         '0.67.11' => [
             '• Improved (Roborock): if the robot answers only some of the requests of an update (seen with the Saros 20: often 3–4 of 5), RoboHub asks again for the missing ones, one at a time. Requests to the same robot no longer overlap (e.g. "Locate" or "Load rooms" during an update) – the robot then sometimes stayed silent for a minute, which caused "did not respond to …" messages.',
         ],

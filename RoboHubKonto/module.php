@@ -1041,6 +1041,13 @@ class RoboHubKonto extends IPSModule
 
     private function mqttSenden(string $bytes): void
     {
+        // 0.67.12 (Forum lugge 144636/252): Während eines Neuaufbaus ist der Socket kurz getrennt — SendDataToParent schrieb dann
+        // „Warning: Socket ist nicht verbunden“ ins Meldungsfenster. Nur an eine aktive Verbindung senden.
+        $eltern = (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0);
+        if ($eltern === 0 || (int)(IPS_GetInstance($eltern)['InstanceStatus'] ?? 0) !== IS_ACTIVE) {
+            $this->SendDebug('Echtzeit', 'nicht gesendet — Verbindung gerade nicht aktiv', 0);
+            return;
+        }
         try {
             $this->SendDataToParent((string)json_encode(['DataID' => self::DATA_ZUM_IO, 'Buffer' => mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1')]));
         } catch (Throwable $e) {
@@ -1204,6 +1211,12 @@ class RoboHubKonto extends IPSModule
 
     private function ueberDauerverbindungSenden(string $abo, string $ziel, array $rahmen, callable $verarbeite, float $frist): void
     {
+        if ((json_decode((string)$this->ReadAttributeString('Mqtt'), true)['zustand'] ?? '') !== 'verbunden') {
+            // 0.67.12: Die Verbindung wird gerade neu aufgebaut (z. B. vorbeugend nach einer beantworteten Anfrage desselben
+            // Abrufs). Nicht senden und nicht als Ausfall zählen — der Aufrufer sieht „keine Antwort“.
+            $this->SendDebug('Echtzeit', 'Anfrage übersprungen — Verbindung wird gerade neu aufgebaut', 0);
+            return;
+        }
         $abos = json_decode((string)$this->GetBuffer('MqttAbos'), true) ?: [];
         if (!in_array($abo, $abos, true)) {
             $this->mqttSenden(RoboHubMqtt::subscribe(random_int(2, 65000), [$abo], 0));

@@ -2,6 +2,19 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.67.12 (12.12.2026)
+
+- **Roborock: je Abruf nur Zustand + eine seltene Abfrage** (Forum lugge 144636/252, Saros 20, Mitschnitt 11.12. 14:41 bis
+  12.12. 08:18, 841 Abrufe mit 0.67.11). Nie 5 von 5, meist genau 3 (status, consumable, clean_summary). get_dnd_timer und
+  get_sound_volume blieben auch einzeln nachgefragt meist ohne Antwort (dnd 83 von 570, Lautstärke 258 von 570); die Raumabfrage
+  alle 6 h direkt nach dem Abruf scheiterte 3 von 3. Die 0.67.11-These „Schwall gleichzeitiger Anfragen“ stimmt also nicht, der
+  Roboter beantwortet nur wenige Anfragen kurz hintereinander. Jetzt: get_status + eine von consumable/clean_summary/dnd/volume
+  (zufällig, `seltenAuswahl()`; Mi Home lokal weiter alle). Wiederholt wird nur noch get_status (`WIEDERHOLEN`).
+- **Nebenwirkungen der 0.67.11 behoben:** (1) Die unbeantworteten Wiederholungen zählten als Ausfälle → 17:57:37 „3 Anfragen in
+  Folge ohne Antwort — Verbindung wird neu aufgebaut“ mitten im Abruf. (2) Der vorbeugende Neuaufbau nach der ersten Antwort ließ
+  die Wiederholungen in den getrennten Socket laufen → „Warning: Socket ist nicht verbunden“ (22:58:57). Jetzt sendet das Konto nur
+  bei „verbunden“ (sonst übersprungen, kein Ausfall) und `mqttSenden` nur an einen aktiven Socket. Prüfstand + 4 Gegenproben gefangen.
+
 ## 0.67.11 (11.12.2026)
 
 - **Roborock: fehlende Antworten einzeln nachfragen, Anfragen je Roboter nacheinander** (Forum lugge 144636/250, Saros 20,

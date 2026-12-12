@@ -27,6 +27,12 @@ class FakeRoborock extends RoboHubRoborock
     public static $q7Antworten = [];  // Q7: methode => data (oder ['__code' => n], oder '__still')
     public static $q7Karte = null;    // Q7: entpackte SCMap für service.upload_by_mapid (null = keine Antwort)
     public static $q7KarteTeile = 3;
+    public static $seltenAuswahl = null;  // 0.67.12: Indizes der seltenen Abfragen je Abruf; null = alle (wie vor 0.67.12)
+
+    protected function seltenAuswahl(int $anzahl): array
+    {
+        return self::$seltenAuswahl ?? range(0, $anzahl - 1);
+    }
 
     public static function kartenNutzlast(string $endpunkt, string $nonce, int $id, string $rr): string
     {
@@ -393,25 +399,50 @@ check('Lautstärke 90, schaltbar', variable(4100, 'Lautstaerke')['value'] === 90
 $kd = kachelJson($rr->GetVisualizationTile());
 check('Kachel: Saugstufen-Auswahl aus dem Treiber, dazu der Reinigungsmodus (Wischmodul)', in_array([102, 'Ausgewogen'], $kd['startWahl']['saug'] ?? [], true) && in_array([0, 'Saugen'], $kd['startWahl']['modus'] ?? [], true));
 
-// 0.67.11 (Forum lugge 144636/250): Saros 20 beantwortet von 5 gleichzeitigen Anfragen oft nur 3–4 → fehlende einzeln neu fragen.
+// 0.67.12 (Forum lugge 144636/252, 14 h Mitschnitt): Saros 20 beantwortet nur wenige Anfragen kurz hintereinander → je Abruf
+// nur Zustand + EINE seltene Abfrage (zufällig), nachgefragt wird nur der Zustand.
+$auswahl = new ReflectionMethod('RoboHubRoborock', 'seltenAuswahl');
+$gesehen = [];
+$immerEine = true;
+for ($i = 0; $i < 200; $i++) {
+    $w = $auswahl->invoke(new RoboHubRoborock(), 4);
+    $immerEine = $immerEine && count($w) === 1;
+    $gesehen[$w[0]] = true;
+}
+ksort($gesehen);
+check('Abruf nimmt je Mal genau eine der vier seltenen Abfragen mit, über viele Abrufe alle vier', $immerEine && array_keys($gesehen) === [0, 1, 2, 3], json_encode(array_keys($gesehen)));
+check('… Mi Home (lokal per miIO) fragt weiter alles je Abruf', (new ReflectionMethod('RoboHubXiaomi', 'seltenAuswahl'))->invoke(new RoboHubXiaomi(), 4) === [0, 1, 2, 3]);
 $rpcVorher = count(FakeRoborock::$rpc);
-FakeRoborock::$antworten['get_sound_volume'] = ['__folge' => ['__still', [77]]];
-FakeRoborock::$antworten['get_dnd_timer'] = ['__folge' => ['__still', '__still']];
+FakeRoborock::$seltenAuswahl = [3];
 $rr->Aktualisieren();
-check('fehlende Antworten einzeln neu gefragt (nur die fehlenden, je eine Wiederholung): Lautstärke kommt mit der Wiederholung (77)',
-    variable(4100, 'Lautstaerke')['value'] === 77
-    && array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher) === ['get_status', 'get_consumable', 'get_clean_summary', 'get_dnd_timer', 'get_sound_volume', 'get_dnd_timer', 'get_sound_volume'],
+check('ein Abruf = 2 Anfragen (Zustand + Lautstärke)', array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher) === ['get_status', 'get_sound_volume'],
     implode(',', array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher)));
 $rpcVorher = count(FakeRoborock::$rpc);
-FakeRoborock::$antworten['get_sound_volume'] = [90];
-FakeRoborock::$antworten['get_dnd_timer'] = '__still';
-$alleStill = array_fill_keys(['get_status', 'get_consumable', 'get_clean_summary', 'get_dnd_timer', 'get_sound_volume'], '__still');
+$statusNormal = FakeRoborock::$antworten['get_status'];
+FakeRoborock::$antworten['get_status'] = ['__folge' => ['__still', $statusNormal]];
+FakeRoborock::$antworten['get_sound_volume'] = [77];
+$rr->Aktualisieren();
+check('Zustand fehlt, Lautstärke kam → nur der Zustand wird einzeln nachgefragt',
+    variable(4100, 'Lautstaerke')['value'] === 77
+    && array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher) === ['get_status', 'get_sound_volume', 'get_status'],
+    implode(',', array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher)));
+FakeRoborock::$antworten['get_status'] = $statusNormal;
+$rpcVorher = count(FakeRoborock::$rpc);
+FakeRoborock::$antworten['get_sound_volume'] = '__still';
+$rr->Aktualisieren();
+check('… fehlt nur die seltene Abfrage, keine Wiederholung (kommt beim nächsten Abruf wieder dran)',
+    array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher) === ['get_status', 'get_sound_volume'] && variable(4100, 'Akku')['value'] === 100,
+    implode(',', array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher)));
+$rpcVorher = count(FakeRoborock::$rpc);
 $vorStill = FakeRoborock::$antworten;
-FakeRoborock::$antworten = array_merge(FakeRoborock::$antworten, $alleStill);
+FakeRoborock::$antworten['get_status'] = '__still';
 $rr->Aktualisieren();
 check('… antwortet der Roboter gar nicht, keine Wiederholung (Offline-Fall bleibt so schnell wie bisher)',
-    count(FakeRoborock::$rpc) - $rpcVorher === 5, implode(',', array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher)));
+    count(FakeRoborock::$rpc) - $rpcVorher === 2, implode(',', array_slice(array_column(FakeRoborock::$rpc, 0), $rpcVorher)));
 FakeRoborock::$antworten = $vorStill;
+FakeRoborock::$antworten['get_sound_volume'] = [90];
+FakeRoborock::$seltenAuswahl = null;
+$rr->Aktualisieren();
 FakeRoborock::$antworten['get_dnd_timer'] = $fx('get_dnd');
 FakeRoborock::$antworten['get_sound_volume'] = '__still';
 $rr->Aktualisieren();
@@ -1007,12 +1038,31 @@ $ueber = new ReflectionMethod($rk, 'ueberDauerverbindung');
 // Echte Anfrage (get_status) statt Push-Rahmen — sonst kann der nicht stumme Server sie nicht lesen (PHP-Warnungen in 0.52.2).
 $anfrage = RoboHubRoborock::rahmenBauen(RoboHubRoborock::anfrageNutzlast(4711, 'get_status', [], time(), 'abc', '00'), 'key123key123key1', 9, 9, time(), 101);
 $stummFrage = function () use ($ueber, $rk, $anfrage): void {
+    // Ein Neuaufbau ist bis zur nächsten Anfrage abgeschlossen (CONNACK) — seit 0.67.12 sendet das Konto nur bei „verbunden“.
+    $mq = json_decode($rk->ReadAttributeString('Mqtt'), true) ?: [];
+    if (($mq['zustand'] ?? '') !== 'verbunden') {
+        $rk->WriteAttributeString('Mqtt', json_encode(['zustand' => 'verbunden'] + $mq));
+    }
     $ueber->invoke($rk, 'rr/m/o/user123/19648f94/abc123', 'rr/m/i/user123/19648f94/abc123', [$anfrage], function (string $d): bool { return true; }, 0.01);
 };
 $neuAufbau = function (): int {
     return count(array_filter($GLOBALS['SKRIPTE'] ?? [], function ($s) { return strpos($s, 'IPS_SetProperty(4990, "Open", false)') !== false; }));
 };
 $srv->config = json_decode($rk->GetConfigurationForParent(), true);   // Socket offen wie verlangt
+// 0.67.12 (Forum lugge 144636/252, 22:58:57 „Warning: Socket ist nicht verbunden“): während des Neuaufbaus nicht senden.
+$mqMerk = $rk->ReadAttributeString('Mqtt');
+$rk->WriteAttributeString('Mqtt', json_encode(['zustand' => 'getrennt'] + (json_decode($mqMerk, true) ?: [])));
+$rk->SetBuffer('DauerAusfaelle', '0');
+$vorGesendet = count($srv->gesendet);
+$ueber->invoke($rk, 'rr/m/o/user123/19648f94/abc123', 'rr/m/i/user123/19648f94/abc123', [$anfrage], function (string $d): bool { return true; }, 0.01);
+check('Verbindung wird gerade neu aufgebaut: Anfrage nicht gesendet und nicht als Ausfall gezählt',
+    count($srv->gesendet) === $vorGesendet && $rk->GetBuffer('DauerAusfaelle') === '0');
+$rk->WriteAttributeString('Mqtt', $mqMerk);
+$srv->status = 104;
+$senden = new ReflectionMethod($rk, 'mqttSenden');
+$senden->invoke($rk, "\xC0\x00");
+check('Socket nicht aktiv: mqttSenden schickt nichts (keine PHP-Warnung „Socket ist nicht verbunden“)', count($srv->gesendet) === $vorGesendet);
+$srv->status = 102;
 $srv->stumm = true;
 $rk->SetBuffer('DauerNeustart', '0');
 $rk->SetBuffer('DauerAusfaelle', '0');

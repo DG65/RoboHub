@@ -531,6 +531,12 @@ class RoboHubXiaomi extends RoboHubRoborock
         }
     }
 
+    /** Mi Home läuft lokal per miIO, ohne die knappe Cloud-Verbindung — hier weiter alle Abfragen je Abruf (0.67.12). */
+    protected function seltenAuswahl(int $anzahl): array
+    {
+        return range(0, $anzahl - 1);
+    }
+
     protected function rpcMehrere(array $buendel, array $geraet, array $anfragen): array
     {
         $ip = (string)$geraet['ip'];

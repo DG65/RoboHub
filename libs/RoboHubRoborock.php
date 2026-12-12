@@ -458,23 +458,35 @@ PEM;
     // Zustand
     // =================================================================
 
+    /** Welche der seltener nötigen Abfragen dieser Abruf mitnimmt (Indizes) — eine, zufällig (0.67.12). */
+    protected function seltenAuswahl(int $anzahl): array
+    {
+        return [random_int(0, $anzahl - 1)];
+    }
+
     public function zustand(array $buendel, array $geraet): array
     {
         $this->pruefeProtokoll($geraet);
         if (RoboHubRoborockQ7::istQ7($geraet)) {
             return $this->q7Zustand($buendel, $geraet);
         }
-        $antworten = $this->rpcMehrere($buendel, $geraet, [
-            ['get_status', []],
-            ['get_consumable', []],
-            ['get_clean_summary', []],
-            ['get_dnd_timer', []],
-            ['get_sound_volume', []],
-        ]);
+        // 0.67.12 (Forum lugge 144636/252, Saros 20, 14 h Mitschnitt): Von 5 Anfragen je Abruf kamen nie alle zurück — fast immer
+        // genau 3. „Nicht stören“ und „Lautstärke“ blieben auch einzeln nachgefragt meist ohne Antwort (15 % bzw. 45 %), und die
+        // Raumabfrage direkt nach einem Abruf scheiterte jedes Mal. Der Roboter beantwortet offenbar nur wenige Anfragen kurz
+        // hintereinander. Darum je Abruf nur noch der Zustand plus EINE der seltener nötigen Abfragen, zufällig gewählt
+        // (jede kommt im Schnitt jeden 4. Abruf dran; zufällig, damit kein Abruftakt eine davon dauerhaft überspringt).
+        $selten = [['teile', 'get_consumable'], ['summe', 'get_clean_summary'], ['dnd', 'get_dnd_timer'], ['laut', 'get_sound_volume']];
+        $bloecke = ['status'];
+        $anfragen = [['get_status', []]];
+        foreach ($this->seltenAuswahl(count($selten)) as $k) {
+            $bloecke[] = $selten[$k][0];
+            $anfragen[] = [$selten[$k][1], []];
+        }
+        $antworten = $this->rpcMehrere($buendel, $geraet, $anfragen);
         $p = [];
         $ok = [];
         $fehl = [];
-        foreach (['status', 'teile', 'summe', 'dnd', 'laut'] as $i => $block) {
+        foreach ($bloecke as $i => $block) {
             $r = $antworten[$i] ?? null;
             if ($r === null || isset($r['fehler'])) {
                 $fehl[] = $i;
@@ -1460,6 +1472,8 @@ PEM;
      */
     /** Frist je einzeln wiederholter Anfrage (0.67.11): Antworten kamen im Mitschnitt binnen 1 s. */
     private const WIEDERHOLUNG_FRIST = 4.0;
+    /** Nur diese Anfragen werden bei fehlender Antwort einzeln wiederholt (0.67.12). */
+    private const WIEDERHOLEN = ['get_status'];
 
     protected function rpcMehrere(array $buendel, array $geraet, array $anfragen): array
     {
@@ -1517,8 +1531,15 @@ PEM;
         // 0.67.11 (Forum lugge 144636/250): Der Saros 20 beantwortet von 5 gleichzeitig gesendeten Anfragen meist nur 3–4, die
         // übrigen kommen nie (Mitschnitt: alle Antworten in derselben Sekunde, danach 9 s Stille). Antwortet der Roboter also,
         // die fehlenden einmal neu fragen — einzeln nacheinander, damit nicht wieder ein ganzer Schwall ankommt.
+        // 0.67.12: nur den Zustand nachfragen — die übrigen kommen beim nächsten Abruf wieder dran, jede Wiederholung kostet
+        // eine weitere Anfrage beim ohnehin knappen Roboter.
         $fehlend = array_keys(array_filter($ergebnisse, function ($e) { return $e === null; }));
-        if ($fehlend !== [] && count($fehlend) < count($anfragen)) {
+        $nachfragen = array_values(array_filter($fehlend, function ($i) use ($anfragen) { return in_array($anfragen[$i][0], self::WIEDERHOLEN, true); }));
+        if ($fehlend !== [] && count($fehlend) < count($anfragen) && $nachfragen === []) {
+            $this->dbg('Roborock', 'ohne Antwort: ' . implode(', ', array_map(function ($i) use ($anfragen) { return (string)$anfragen[$i][0]; }, $fehlend))
+                . ' — kommt beim nächsten Abruf wieder dran');
+        } elseif ($fehlend !== [] && count($fehlend) < count($anfragen)) {
+            $fehlend = $nachfragen;
             $this->dbg('Roborock', 'ohne Antwort: ' . implode(', ', array_map(function ($i) use ($anfragen) { return (string)$anfragen[$i][0]; }, $fehlend))
                 . ' — einzeln neu gefragt');
             foreach ($fehlend as $i) {

@@ -649,6 +649,10 @@
   ausgeblendet (vacuum-map-parser-roborock `_parse_submap`, image_parser `removed_map` → außen). `unterkarteAnwenden()` per
   strtr + String-AND (schnell auch bei 1 Mio. Punkten). Teppich nur mit Eigenschaft `KarteTeppich`, Option reist als
   `Teppich` in der Kontoanfrage. **Noch nie an echter Karte gesehen** — Debug „Karte" zeigt „ausgeblendet n Punkte, Teppich n Punkte".
+- **Abruf schlank (0.67.12, lugge #252):** Saros 20 beantwortet nur wenige Anfragen kurz hintereinander (nie 5 von 5, dnd/volume
+  auch einzeln meist nicht, Raumabfrage direkt nach dem Abruf nie). Je Abruf nur get_status + eine zufällige seltene Abfrage
+  (`seltenAuswahl()`, Mi Home überschreibt: alle), nachgefragt nur get_status. Anfragen je Roboter über die Dauerverbindung per
+  Semaphore nacheinander (0.67.11); bei Neuaufbau nicht senden. Offen: ob die Raumabfrage alle 6 h jetzt durchkommt.
 - Stationsteile `strainer_work_times`/`cleaning_brush_work_times` sind Zähler (150/300), keine Sekunden → bisher nur Prozent.
   **Belegt (Forum alsk1 #214, 03.12.2026, App-Historie):** `strainer_work_times` zählt Moppwäschen (10 Wäschen = −10). Seit 0.59.7:
   `WaschwanneWaeschen` „Waschwanne: verbleibende Moppwäschen“ (150 − n), Name kurz „Waschwanne“ (alter Standardname wird ersetzt). Reinigungsbürste (300) vermutlich ebenso, unbelegt.
