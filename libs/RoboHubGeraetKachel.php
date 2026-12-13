@@ -100,6 +100,10 @@ trait RoboHubGeraetKachel
                 $hinweise[] = $symbol . ' ' . RoboHubText::wert(RoboHubModell::FELDER[$ident][0]) . ': ' . $v;
             }
         }
+        $sf = $this->stationsfehler();
+        if ($sf !== '') {
+            $hinweise[] = '⚠️ ' . RoboHubText::wert(RoboHubModell::FELDER['Stationsfehler'][0]) . ': ' . $sf;
+        }
         $meldung = $this->wert('Meldung');
         if (is_string($meldung) && $meldung !== '') {
             $hinweise[] = 'ℹ️ ' . $meldung;
@@ -145,6 +149,24 @@ trait RoboHubGeraetKachel
             $info[] = RoboHubText::t('🧹 so far %s%s min', (int)$flaeche > 0 ? $flaeche . ' m² · ' : '', (int)$this->wert('Dauer'));
         }
 
+        // Station (0.68.0, Umfrage 144636/202): Einstellungen und Teile der Station wandern in den eigenen Abschnitt.
+        $stationEinst = array_values(array_filter($einstellungen, function (array $e): bool { return in_array($e['id'], self::STATION_EINSTELLUNGEN, true); }));
+        $einstellungen = array_values(array_filter($einstellungen, function (array $e): bool { return !in_array($e['id'], self::STATION_EINSTELLUNGEN, true); }));
+        $stationInfo = [];
+        foreach ($einst ? self::STATION_EINSTELLUNGEN : [] as $ident) {
+            $t = $this->auswahlText($ident);
+            if ($t !== null && !in_array($ident, array_column($stationEinst, 'id'), true)) {
+                $name = RoboHubText::wert(RoboHubModell::FELDER[$ident][0]);
+                $info = array_values(array_diff($info, [$name . ': ' . $t]));
+                $stationInfo[] = $name . ': ' . $t;
+            }
+        }
+        $stationTeile = $klasse === 'maeher' ? [] : array_values(array_filter($teile, function (array $t): bool { return in_array($t['id'], self::STATION_TEILE, true); }));
+        if ($stationTeile !== []) {
+            $teile = array_values(array_filter($teile, function (array $t): bool { return !in_array($t['id'], self::STATION_TEILE, true); }));
+        }
+        $station = $this->kachelStation($stationEinst, $stationInfo, $stationTeile);
+
         $raeume = [];
         $einst = $this->raumEinstellungenZeilen();
         foreach ($this->raumNamen() as $id => $name) {
@@ -178,6 +200,7 @@ trait RoboHubGeraetKachel
                 return ['id' => (int)$t['id'], 'an' => (bool)$t['an'], 'text' => $this->zeitplanText($t), 'schaltbar' => $this->zeitplanSchaltbar($t)];
             }, json_decode((string)$this->ReadAttributeString('Zeitplaene'), true) ?: []),
             'teile'       => $teile,
+            'station'     => $station,
             'stand'       => $abruf > 0 ? date('H:i:s', $abruf) : '',
             'rueck'       => $rueckmeldung,
             'eigen'       => $eigen,
@@ -207,6 +230,45 @@ trait RoboHubGeraetKachel
             'hook'        => $this->hookPfad(),
             'texte'       => $mitTexten ? array_combine(self::KACHEL_TEXTE, array_map([RoboHubText::class, 't'], self::KACHEL_TEXTE)) : null,
         ], JSON_UNESCAPED_UNICODE);
+    }
+
+    /** Fehler der Station als Text, '' ohne Fehler (oder ohne Variable). */
+    private function stationsfehler(): string
+    {
+        $v = $this->wert('Stationsfehler');
+        return (is_string($v) && self::istFehler($v)) ? $v : '';
+    }
+
+    /**
+     * Abschnitt „Station“ der Kachel (0.68.0, Umfrage 144636/202): Zustand (beim Trocknen mit Restzeit), Behälter mit Ampel,
+     * Fehler, Einstellungen und Teile der Station. null, wenn der Roboter nichts davon meldet (Gerät ohne Station).
+     */
+    private function kachelStation(array $einstellungen, array $info, array $teile): ?array
+    {
+        $behaelter = [];
+        foreach (['Frischwasser' => ['faucet', '🚰'], 'Schmutzwasser' => ['bucket', '🪣'], 'Staubbeutel' => ['trash-can', '🗑️'], 'Reinigungsmittel' => ['spray-can', '🧴']] as $ident => [$icon, $emoji]) {
+            $v = $this->wert($ident);
+            if ($v === null || $v === '') {
+                continue;
+            }
+            $ok = $v === RoboHubText::t('OK') || $v === 'In Ordnung' || $v === 'OK';
+            $behaelter[] = ['name' => RoboHubText::wert(RoboHubModell::FELDER[$ident][0]), 'text' => (string)$v, 'ok' => $ok, 'icon' => $icon, 'emoji' => $emoji];
+        }
+        $zustand = (string)($this->wert('Station') ?? '');
+        $rest = $this->wert('TrocknenRest');
+        $fehler = $this->stationsfehler();
+        if ($zustand === '' && $behaelter === [] && $fehler === '' && $einstellungen === [] && $info === [] && $teile === [] && $this->wert('Stationsfehler') === null) {
+            return null;
+        }
+        return [
+            'zustand'       => $zustand,
+            'trocknenRest'  => ($rest !== null && (int)$rest > 0) ? (int)$rest : null,
+            'behaelter'     => $behaelter,
+            'fehler'        => $fehler,
+            'einstellungen' => $einstellungen,
+            'info'          => $info,
+            'teile'         => $teile,
+        ];
     }
 
     /** Kamerabild der Kachel (Formular „Kamerabild“): nur http(s)-Adressen, sonst null. */

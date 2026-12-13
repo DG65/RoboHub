@@ -291,8 +291,10 @@ check('Absaug-Häufigkeit aus = PUT {"interval":"off"}', FakeValetudo::letztePut
 $vtr->RequestAction('MoppTrocknenAuto', 0);
 check('automatisch trocknen aus = PUT {"action":"disable"}', FakeValetudo::letztePut() === [$c . 'MopDockMopAutoDryingControlCapability', ['action' => 'disable']]);
 $vk = kachelJson($vtr->GetVisualizationTile());
-check('Kachel: Stationsbefehle im Befehlsumfang, Stationseinstellungen unter „Einstellungen"', array_values(array_intersect([6, 7, 8, 9], (array)($vk['befehle'] ?? []))) === [6, 7, 8, 9]
-    && count(array_intersect(['AbsaugIntervall', 'Trockendauer', 'MoppTrocknenAuto'], array_column((array)($vk['einstellungen'] ?? []), 'id'))) === 3, json_encode([$vk['befehle'] ?? null, array_column((array)($vk['einstellungen'] ?? []), 'id')]));
+check('Kachel: Stationsbefehle im Befehlsumfang, Stationseinstellungen im Abschnitt „Station“ (0.68.0), nicht unter „Einstellungen"', array_values(array_intersect([6, 7, 8, 9], (array)($vk['befehle'] ?? []))) === [6, 7, 8, 9]
+    && count(array_intersect(['AbsaugIntervall', 'Trockendauer', 'MoppTrocknenAuto'], array_column((array)($vk['station']['einstellungen'] ?? []), 'id'))) === 3
+    && count(array_intersect(['AbsaugIntervall', 'Trockendauer', 'MoppTrocknenAuto'], array_column((array)($vk['einstellungen'] ?? []), 'id'))) === 0
+    && ($vk['station']['zustand'] ?? '') !== '', json_encode([$vk['befehle'] ?? null, array_column((array)($vk['einstellungen'] ?? []), 'id'), $vk['station'] ?? null], JSON_UNESCAPED_UNICODE));
 FakeValetudo::$antworten = valetudoGrundAntworten();
 
 // ---- Fehlermeldungen an Visualisierungen (0.52.0) ----

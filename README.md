@@ -114,7 +114,7 @@ Eine Variable entsteht erst, wenn dein Modell den Wert tatsächlich liefert.
 - Fehler, Akku, Lädt, gereinigte Fläche, Reinigungsdauer, Verbrauchsteile (Hauptbürste,
   Seitenbürste, Filter, Mopp/Walze, Sensoren, bei Roborock mit Station Waschwanne (dazu verbleibende Moppwäschen) und
   Reinigungsbürste, beim Mäher Messer), Station, Frisch-/
-  Schmutzwasser, Staubbeutel, Reinigungsmittel, Gesamtstatistik.
+  Schmutzwasser, Staubbeutel, Reinigungsmittel, Stationsfehler und Trocknen: Restzeit (Roborock, seit 0.68.0), Gesamtstatistik.
 - Saugstufe, Wassermenge, Reinigungsmodus: direkt schaltbar — seit 0.44.0 auch in der Kachel (Abschnitt „Einstellungen“, z. B. Mähzeiten und Regenverzögerung beim Worx); dazu der aufklappbare Abschnitt „Details“ mit Akkuwerten, WLAN, Gesamtwerten und Firmware.
 - **Kartenbild** auf Kachel und IPSView-Seite: Räume bzw. Mähzonen mit Namen zum Antippen; Antippen der Karte vergrößert sie auf die ganze Kachel (seit 0.41.0), gewählte Räume lassen sich dort direkt starten (seit 0.41.1).
 - **Karte als Bild** (seit 0.42.0): auf Wunsch zusätzlich als Medienobjekt „Karte“ (PNG mit Räumen, Station, Weg, Roboter und Raumnamen, außen durchsichtig, seit 0.47.0 im festen Maßstab von 80 Bildpunkten je Meter), z. B. für IPSView ohne WebView. Einschalten unter „Kachel und IPSView“. Braucht die GD-Erweiterung von PHP, sonst nur die Räume.
@@ -167,6 +167,13 @@ fest auf „immer vollständig“ oder „immer kurz“ stellen, und jeder Absch
 Räume, Station, Programme, Zeitpläne, Einstellungen, Überblick, Verbrauchsteile, Details) einzeln ausblenden.
 Fehler und Hinweise erscheinen immer.
 
+**Abschnitt „Station“ (seit 0.68.0, Umfrage im Forum):** alles zur Station an einer Stelle — was sie gerade tut (Absaugen,
+Mopp waschen, Trocknen, beim Trocknen mit Restzeit), Frischwasser, Schmutzwasser, Staubbeutel und Reinigungsmittel mit
+grün/rot, der Fehler der Station samt Knopf „Stationsfehler beheben“ (Roborock, wie „Erledigt“ in der App — manche
+Stationsfehler bleiben stehen, bis man sie quittiert), die Einstellungen der Station (z. B. Absaugen und Trocknen bei
+Valetudo), ihre Verbrauchsteile (Waschwanne, Reinigungsbürste) und die Station-Knöpfe. Es erscheint nur, was der Roboter
+meldet; ohne Station gibt es den Abschnitt nicht.
+
 **IPSView und Browser:** IPSView kann Symcon-Kacheln nicht darstellen. Deshalb liefert
 jeder Roboter dieselbe Ansicht zusätzlich als eigenständige Seite:
 `http://<Symcon-IP>:3777/hook/robohub<InstanzID>` — in IPSView als WebView-Element
@@ -191,6 +198,7 @@ ROBO_Absaugen($id);             // Station: nur, wenn der Roboter es kann (bishe
 ROBO_MoppWaschen($id);
 ROBO_MoppTrocknen($id);
 ROBO_StationsaufgabeBeenden($id); // laufendes Waschen bzw. Trocknen beenden
+ROBO_StationsfehlerBeheben($id);    // Stationsfehler quittieren wie „Erledigt“ in der App (Roborock)
 ROBO_MeldungTesten($id);        // Probemeldung an die eingetragenen Meldeziele
 ROBO_RaeumeReinigen($id, "3,5"); // Raum-IDs zeigt das Formular
 ROBO_RaeumeReinigenMit($id, "3", 0, 0, 1); // Modus, Saugstufe, Durchgänge nur für diesen Start, -1 = wie eingestellt

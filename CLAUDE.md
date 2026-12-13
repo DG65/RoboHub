@@ -109,6 +109,15 @@
   (Titel als `# …`, Optionen `* …`, Leerzeile vor/nach jedem Block). Dietmar korrigiert falsches Format sonst von Hand.
 - Öffnet der Link aus der Kachel in der Symcon-App den Browser? Nicht geprüft — Kurzadresse steht als Rückfall daneben.
 
+## Kachel: Abschnitt „Station“ (0.68.0)
+
+- Ergebnis Umfrage 144636/202 (13.12.2026, 4 Stimmen): keine Reiter, dafür Stationsblock. Dietmars Entscheidung 13.12.
+  `kachelStation()` / JS `stationBlock()`; Stationseinstellungen und -teile stehen NUR dort (Prüfstand). Roborock:
+  Stationsfehler, Stationszustand, Trocknen-Restzeit, Befehl 10 `stationFehlerBeheben` (resolve_error) — live ungeprüft.
+  Noch offen aus alsk1 #204: Mopp angebracht, Wasserkasten, Wasserknappheit, aktueller Raum, letzte Reinigung; Präfix
+  „Station:“ in den Variablennamen (nicht gebaut — Namen gehören dem Nutzer). Umfrage-Konstante beim nächsten Release nach
+  dem 31.12. leeren.
+
 ## Live-Karte: Nachladen nach Arbeitsende (0.59.1)
 
 - Forum alsk1 144636/194: Zustand wechselt (Push) bevor der Roboter seine Karte mit Stationsposition nachführt → Roboter stand

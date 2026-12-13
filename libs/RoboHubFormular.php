@@ -26,6 +26,10 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.68.0' => [
+            '• New: tile section "Station" (forum survey 144636/202): everything about the dock in one place – what it is doing (emptying, washing, drying with time left), clean/dirty water, dust bag and detergent in green/red, the station error, the station settings, its consumables (wash tray, cleaning brush) and the station buttons. Only what the robot reports appears.',
+            '• New (Roborock): variables "Station error" and "Mop drying time left", the station state (ready, emptying, washing, drying) and the command "Clear station error" (ROBO_StationsfehlerBeheben) – like "Resolved" in the app; some station errors stay until they are acknowledged, even after refilling the tank.',
+        ],
         '0.67.12' => [
             '• Changed (Roborock): an update now asks only for the state plus one of the less urgent values (consumables, statistics, Do not disturb, volume – taking turns) instead of all five at once. The Saros 20 answers only a few requests in quick succession; this left gaps and made the room query fail ("did not respond to get_room_mapping"). Only the state is asked again if it is missing.',
             '• Fixed (Roborock): no more "Socket is not connected" warning when a request falls into the moment the real-time connection is being rebuilt.',

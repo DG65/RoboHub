@@ -56,7 +56,7 @@ trait RoboHubGeraetPanels
                 ['type' => 'Label', 'caption' => 'Show in the complete view:'],
                 ['type' => 'CheckBox', 'name' => 'KarteZeigen', 'caption' => 'Show map image (rooms or mowing zones to tap)'],
                 ['type' => 'CheckBox', 'name' => 'KachelRaeume', 'caption' => 'Rooms or mowing zones as buttons'],
-                ['type' => 'CheckBox', 'name' => 'KachelStation', 'caption' => 'Station tasks (empty dustbin, wash mop …)'],
+                ['type' => 'CheckBox', 'name' => 'KachelStation', 'caption' => 'Station (state, containers, error, settings, parts, buttons)'],
                 ['type' => 'CheckBox', 'name' => 'KachelProgramme', 'caption' => 'Routines from the app'],
                 ['type' => 'CheckBox', 'name' => 'KachelZeitplaene', 'caption' => 'Schedules'],
                 ['type' => 'CheckBox', 'name' => 'EinstellungenZeigen', 'caption' => 'Show the robot\'s settings in the tile (suction level, rain delay, do not disturb …) — selectable there; the instance\'s variables always stay'],

@@ -2,6 +2,23 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.68.0 (13.12.2026)
+
+- **Kachel-Abschnitt „Station“** (Umfrage Forum 144636/202, Stand 13.12.: 4 Teilnehmer, Aufbau 1× Reiter / 1× wie bisher /
+  2× egal → keine Reiter; Stationswerte eindeutig gewünscht). `kachelStation()` liefert `station` (Zustand, Restzeit
+  Trocknen, Behälter mit Ampel, Fehler, Einstellungen, Teile); Stationseinstellungen (`STATION_EINSTELLUNGEN`) und
+  Stationsteile (`STATION_TEILE`, nicht beim Mäher — dort ist die Reinigungsbürste am Roboter) wandern aus „Einstellungen“
+  bzw. „Verbrauchsteile“ dorthin. JS `stationBlock()`, `teilZeile()`, `einstellungsZeilen()`. Schalter `KachelStation`
+  bleibt (Beschriftung angepasst).
+- **Roborock: Station** (python-roborock StatusV2 + HA core roborock, beide Apache-2.0): nur bei `dock_type` > 0
+  `dock_error_status` → „Stationsfehler“ (Texte aus RoborockDockErrorCode), `dry_status`/`state` 22/23/25 → „Station“
+  (Bereit/Entleert/Wäscht/Trocknet), `rdt` (Sekunden, HA native_unit SECONDS) → „Trocknen: Restzeit“ in Minuten. Saros 20
+  (lugge) liefert alle drei bei jedem Abruf (dock_type 43).
+- **Befehl 10 „Stationsfehler beheben“** (`ROBO_StationsfehlerBeheben`): `resolve_error {"error_code": n}` mit dem gemeldeten
+  Stationsfehler (python-roborock `StatusTrait.resolve_error`, HA-Knopf `resolve_dock_error`). Roborock-Treiber meldet ihn per
+  `befehlsumfang()` nur mit Station, die `dock_error_status` liefert (nicht Q7). Ohne Fehler: verständliche Ablehnung, nichts
+  gesendet. **Live ungeprüft.** Prüfstand + 6 Gegenproben gefangen.
+
 ## 0.67.12 (12.12.2026)
 
 - **Roborock: je Abruf nur Zustand + eine seltene Abfrage** (Forum lugge 144636/252, Saros 20, Mitschnitt 11.12. 14:41 bis

@@ -169,6 +169,12 @@ fixed to "always complete" or "always short", and every section of the complete 
 routines, schedules, settings, overview, consumables, details) can be hidden individually. Errors and warnings
 always appear.
 
+**Section "Station" (since 0.68.0, forum survey):** everything about the dock in one place — what it is doing (emptying,
+washing the mop, drying, with time left while drying), clean water, dirty water, dust bag and detergent in green/red, the
+station error with a button "Clear station error" (Roborock, like "Resolved" in the app — some station errors stay until
+they are acknowledged), the station settings (e.g. auto-empty and drying on Valetudo), its consumables (wash tray,
+cleaning brush) and the station buttons. Only what the robot reports appears; without a dock there is no such section.
+
 **IPSView and browser:** IPSView cannot display Symcon tiles. Therefore
 every robot also delivers the same view as a standalone page:
 `http://<Symcon-IP>:3777/hook/robohub<InstanzID>` — embed it in IPSView as a WebView element;
@@ -193,6 +199,7 @@ ROBO_Absaugen($id);             // station: only if the robot can do it (so far 
 ROBO_MoppWaschen($id);
 ROBO_MoppTrocknen($id);
 ROBO_StationsaufgabeBeenden($id); // stop washing or drying
+ROBO_StationsfehlerBeheben($id);    // clear the station error like "Resolved" in the app (Roborock)
 ROBO_MeldungTesten($id);        // test notification to the entered targets
 ROBO_RaeumeReinigen($id, "3,5"); // room IDs are shown in the form
 ROBO_RaeumeReinigenMit($id, "3", 0, 0, 1); // mode, suction level, passes for this start only, -1 = as set

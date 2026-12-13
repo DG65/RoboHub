@@ -443,6 +443,49 @@ FakeRoborock::$antworten = $vorStill;
 FakeRoborock::$antworten['get_sound_volume'] = [90];
 FakeRoborock::$seltenAuswahl = null;
 $rr->Aktualisieren();
+
+// 0.68.0 (Umfrage 144636/202): Abschnitt „Station“ — Stationsfehler, Trocknen mit Restzeit, „Stationsfehler beheben“.
+$rrN = new RoboHubRoborock();
+$ns = function (array $p) use ($rrN) { return $rrN->normalisiere('roborock.vacuum.a307', $p)['werte']; };
+$w = $ns(['dock_type' => 43, 'dock_error_status' => 0, 'dry_status' => 0, 'rdt' => 0, 'state' => 8, 'dss' => 2216]);
+check('Station (Saros 20 wie bei lugge): kein Fehler, bereit, Restzeit 0', ($w['Stationsfehler'] ?? '') === RoboHubText::t('no error')
+    && ($w['Station'] ?? '') === RoboHubText::wert('Ready') && ($w['TrocknenRest'] ?? null) === 0, json_encode($w, JSON_UNESCAPED_UNICODE));
+$w = $ns(['dock_type' => 43, 'dock_error_status' => 38, 'dry_status' => 1, 'rdt' => 7230, 'state' => 8]);
+check('… Fehler 38 als Text mit Nummer, „Trocknet“ mit Restzeit in Minuten (7230 s → 121 min)',
+    ($w['Stationsfehler'] ?? '') === RoboHubText::wert('Clean water tank empty or missing') . ' (38)' && ($w['Station'] ?? '') === RoboHubText::wert('Drying')
+    && ($w['TrocknenRest'] ?? null) === 121, json_encode($w, JSON_UNESCAPED_UNICODE));
+check('… unbekannter Code als „Stationsfehler (n)“, Absaugen (22) und Waschen (23) als Stationszustand',
+    ($ns(['dock_type' => 43, 'dock_error_status' => 99])['Stationsfehler'] ?? '') === RoboHubText::wert('Station error') . ' (99)'
+    && ($ns(['dock_type' => 43, 'state' => 22])['Station'] ?? '') === RoboHubText::wert('Emptying')
+    && ($ns(['dock_type' => 43, 'state' => 23])['Station'] ?? '') === RoboHubText::wert('Washing'));
+$w = $ns(['dock_type' => 0, 'dock_error_status' => 0, 'dry_status' => 0, 'rdt' => 0, 'state' => 8]);
+check('… ohne Station (dock_type 0): keine Stationswerte', !isset($w['Stationsfehler']) && !isset($w['Station']) && !isset($w['TrocknenRest']), json_encode($w));
+$statusNormal = FakeRoborock::$antworten['get_status'];
+FakeRoborock::$antworten['get_status'] = [array_merge($statusNormal[0], ['dock_type' => 43, 'dock_error_status' => 38, 'dry_status' => 1, 'rdt' => 2700, 'dss' => (2216 & ~(3 << 2)) | (1 << 2)])];
+$rr->Aktualisieren();
+$rr->Aktualisieren();   // Befehlsumfang richtet sich nach dem vorigen Rohstand
+$kd = kachelJson($rr->GetVisualizationTile());
+$st = $kd['station'] ?? [];
+check('Kachel „Station“: Zustand, Restzeit, Fehler und Behälter mit Ampel', ($st['zustand'] ?? '') === RoboHubText::wert('Drying') && ($st['trocknenRest'] ?? null) === 45
+    && strpos((string)($st['fehler'] ?? ''), '(38)') !== false
+    && array_column((array)($st['behaelter'] ?? []), 'ok', 'name') === [RoboHubText::wert('Clean water') => false, RoboHubText::wert('Dirty water') => true, RoboHubText::wert('Dust bag') => true, RoboHubText::wert('Detergent') => true],
+    json_encode($st, JSON_UNESCAPED_UNICODE));
+check('… Stationsfehler zusätzlich als Hinweis oben', count(array_filter((array)($kd['hinweise'] ?? []), function ($h) { return strpos($h, '(38)') !== false; })) === 1);
+check('„Stationsfehler beheben“ (10) im Befehlsumfang', in_array(10, (array)($kd['befehle'] ?? []), true), json_encode($kd['befehle'] ?? null));
+$rpcVorher = count(FakeRoborock::$rpc);
+$t = $rr->StationsfehlerBeheben();
+$gesendet = array_slice(FakeRoborock::$rpc, $rpcVorher);
+check('ROBO_StationsfehlerBeheben = resolve_error {"error_code": 38} (python-roborock/HA)', ($gesendet[0][0] ?? '') === 'resolve_error' && ($gesendet[0][1] ?? null) === ['error_code' => 38], json_encode($gesendet) . ' ' . $t);
+FakeRoborock::$antworten['get_status'] = [array_merge($statusNormal[0], ['dock_type' => 43, 'dock_error_status' => 0, 'dry_status' => 0, 'rdt' => 0, 'dss' => 2216])];
+$rr->Aktualisieren();
+$rpcVorher = count(FakeRoborock::$rpc);
+$t = $rr->StationsfehlerBeheben();
+check('… ohne Stationsfehler: nichts gesendet, verständliche Antwort', !in_array('resolve_error', array_column(array_slice(FakeRoborock::$rpc, $rpcVorher), 0), true)
+    && strpos($t, '⛔') === 0 && strpos($t, 'keinen Fehler') !== false, $t);
+$kd = kachelJson($rr->GetVisualizationTile());
+check('… Kachel ohne Fehler: kein Fehler, keine Restzeit', ($kd['station']['fehler'] ?? 'x') === '' && array_key_exists('trocknenRest', $kd['station'] ?? []) && $kd['station']['trocknenRest'] === null, json_encode($kd['station'] ?? null, JSON_UNESCAPED_UNICODE));
+FakeRoborock::$antworten['get_status'] = $statusNormal;
+$rr->Aktualisieren();
 FakeRoborock::$antworten['get_dnd_timer'] = $fx('get_dnd');
 FakeRoborock::$antworten['get_sound_volume'] = '__still';
 $rr->Aktualisieren();
@@ -626,7 +669,11 @@ IPS_SetName($wwId, 'Sieb unten');
 $rr->Aktualisieren();
 check('alter Standardname wird ersetzt (auch bei unverändertem Wert), eigener Name bleibt', $ww1 === 'Waschwanne' && IPS_GetName($wwId) === 'Sieb unten', $ww1);
 IPS_SetName($wwId, 'Waschwanne');
-$kdTeile = array_column(kachelJson($rr->GetVisualizationTile())['teile'] ?? [], null, 'id');
+$kdJ = kachelJson($rr->GetVisualizationTile());
+$kdTeile = array_column(array_merge($kdJ['teile'] ?? [], $kdJ['station']['teile'] ?? []), null, 'id');
+check('Waschwanne steht in der Kachel bei der Station, nicht unter Verbrauchsteile (0.68.0)', in_array('Waschwanne', array_column((array)($kdJ['station']['teile'] ?? []), 'id'), true)
+    && !in_array('Waschwanne', array_column((array)($kdJ['teile'] ?? []), 'id'), true) && in_array('Hauptbuerste', array_column((array)($kdJ['teile'] ?? []), 'id'), true),
+    json_encode([array_column((array)($kdJ['station']['teile'] ?? []), 'id'), array_column((array)($kdJ['teile'] ?? []), 'id')]));
 check('Kachel zeigt bei der Waschwanne die verbleibenden Moppwäschen, keine Stunden', ($kdTeile['Waschwanne']['waeschen'] ?? null) === 75
     && array_key_exists('stunden', $kdTeile['Waschwanne'] ?? []) && $kdTeile['Waschwanne']['stunden'] === null && !array_key_exists('waeschen', $kdTeile['Hauptbuerste'] ?? []), json_encode($kdTeile['Waschwanne'] ?? null));
 $rr->props['TeilVariable'] = true;

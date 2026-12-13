@@ -30,7 +30,7 @@ require_once __DIR__ . '/RoboHubRoborockQ7Karte.php';
 // unterstützt" gemeldet).
 // ===========================================================================
 
-class RoboHubRoborock extends RoboHubTreiberBasis
+class RoboHubRoborock extends RoboHubTreiberBasis implements RoboHubBefehlsumfang
 {
     protected const HTTP_ZEIT = 15;
     /**
@@ -618,6 +618,26 @@ PEM;
             }
         }
 
+        // Station (0.68.0, Umfrage 144636/202): nur mit Station (dock_type > 0, wie HA _dock_error_value_fn). Quellen
+        // python-roborock StatusV2 + HA core roborock (beide Apache-2.0): dock_error_status = RoborockDockErrorCode,
+        // dry_status 0/1 = Trocknen läuft, rdt = Restzeit Trocknen in Sekunden. Saros 20 (lugge) liefert alle drei.
+        if ((int)($p['dock_type'] ?? 0) > 0) {
+            if (isset($p['dock_error_status']) && is_numeric($p['dock_error_status'])) {
+                $code = (int)$p['dock_error_status'];
+                $w['Stationsfehler'] = $code === 0 ? RoboHubText::t('no error')
+                    : RoboHubText::wert(self::STATIONSFEHLER[$code] ?? 'Station error') . ' (' . $code . ')';
+            }
+            $trocknet = (int)($p['dry_status'] ?? 0) === 1;
+            $zustandRoh = (int)($p['state'] ?? -1);
+            if (isset($p['dry_status']) || isset($p['dss']) || isset($p['state'])) {
+                $w['Station'] = RoboHubText::wert($trocknet ? 'Drying'
+                    : ($zustandRoh === 22 ? 'Emptying' : (in_array($zustandRoh, [23, 25], true) ? 'Washing' : 'Ready')));
+            }
+            if (isset($p['rdt']) && is_numeric($p['rdt']) && isset($p['dry_status'])) {
+                $w['TrocknenRest'] = $trocknet ? (int)ceil(max(0, (int)$p['rdt']) / 60) : 0;
+            }
+        }
+
         // Gesamtstatistik: Liste [Zeit s, Fläche mm², Anzahl, …] oder Objekt.
         if (isset($p['summe'])) {
             $s = $p['summe'];
@@ -843,6 +863,17 @@ PEM;
     // Befehle
     // =================================================================
 
+    /** Grundbefehle; „Stationsfehler beheben“ nur mit Station, die Stationsfehler meldet (nicht Q7/B01). */
+    public function befehlsumfang(array $buendel, array $geraet): array
+    {
+        $stand = (array)($geraet['stand'] ?? []);
+        $liste = RoboHubModell::BEFEHLE_GRUND;
+        if (!RoboHubRoborockQ7::istQ7($geraet) && (int)($stand['dock_type'] ?? 0) > 0 && array_key_exists('dock_error_status', $stand)) {
+            $liste[] = 'stationFehlerBeheben';
+        }
+        return $liste;
+    }
+
     public function befehl(array $buendel, array $geraet, string $befehl, array $parameter): string
     {
         if ($befehl === 'programm') {
@@ -876,6 +907,15 @@ PEM;
             case 'orten':
                 $this->rpc($buendel, $geraet, 'find_me', []);
                 return RoboHubText::t('Command "Locate" sent.');
+            case 'stationFehlerBeheben':
+                // Wie „Erledigt“ in der App (python-roborock StatusTrait.resolve_error, HA-Knopf resolve_dock_error): manche
+                // Stationsfehler (z. B. 38 Frischwasser leer) bleiben stehen, bis man sie quittiert.
+                $code = (int)($stand['dock_error_status'] ?? 0);
+                if ($code <= 0) {
+                    throw new RoboHubFehler(RoboHubText::t('The station reports no error that could be cleared.'));
+                }
+                $this->rpc($buendel, $geraet, 'resolve_error', ['error_code' => $code]);
+                return RoboHubText::t('Station error cleared.');
             case 'raum':
                 return $this->raumReinigung($buendel, $geraet, $parameter);
             case 'bereich':
@@ -1471,6 +1511,19 @@ PEM;
      * ['ergebnis' => …] | ['fehler' => Text] | null (keine Antwort).
      */
     /** Frist je einzeln wiederholter Anfrage (0.67.11): Antworten kamen im Mitschnitt binnen 1 s. */
+    /** Stationsfehler (python-roborock RoborockDockErrorCode, Apache-2.0). */
+    private const STATIONSFEHLER = [
+        32 => 'Dust bin or filter of the station missing',
+        33 => 'Auto-empty fan error: dust bin or filter out of place',
+        34 => 'Auto-empty blocked: check dust bin, filter and air duct',
+        35 => 'Auto-empty voltage error',
+        38 => 'Clean water tank empty or missing',
+        39 => 'Dirty water tank full or missing',
+        42 => 'Maintenance brush jammed',
+        44 => 'Water filter blocked',
+        46 => 'Dust bin not installed',
+        53 => 'Cleaning tank full or blocked',
+    ];
     private const WIEDERHOLUNG_FRIST = 4.0;
     /** Nur diese Anfragen werden bei fehlender Antwort einzeln wiederholt (0.67.12). */
     private const WIEDERHOLEN = ['get_status'];

@@ -445,6 +445,12 @@ class RoboHubGeraet extends IPSModule
         return $this->befehlMitKachel('stationStopp', []);
     }
 
+    /** ROBO_StationsfehlerBeheben($id): string — Stationsfehler quittieren wie „Erledigt“ in der App (Roborock). */
+    public function StationsfehlerBeheben(): string
+    {
+        return $this->befehlMitKachel('stationFehlerBeheben', []);
+    }
+
     /**
      * ROBO_ProgrammStarten($id, int $programmID): string — ein in der Hersteller-App
      * angelegtes Programm (Roborock: „Routine") starten. IDs zeigt die Variable
@@ -1629,6 +1635,10 @@ class RoboHubGeraet extends IPSModule
         'Schnitthoehe', 'Scheinwerfer', 'Maehzeiten', 'Regenverzoegerung', 'Zeitzuschlag',
         'AbsaugIntervall', 'AbsaugDauer', 'MoppTrocknenAuto', 'Trockendauer', 'Waschtemperatur'];
 
+    /** Einstellungen und Verbrauchsteile, die die Kachel im Abschnitt „Station“ zeigt (0.68.0). */
+    private const STATION_EINSTELLUNGEN = ['AbsaugIntervall', 'AbsaugDauer', 'MoppTrocknenAuto', 'Trockendauer', 'Waschtemperatur'];
+    private const STATION_TEILE = ['Waschwanne', 'Reinigungsbuerste'];
+
     /** Messwerte und Statistik für den aufklappbaren Kachel-Abschnitt „Details" (Forum hbraun 144636/121). */
     private const KACHEL_DETAILS = ['AkkuTemperatur', 'AkkuSpannung', 'Ladezyklen', 'WlanSignal', 'GesamtFlaeche', 'GesamtDauer',
         'GesamtAnzahl', 'GesamtStrecke', 'Messerlaufzeit', 'Firmware'];
@@ -1816,7 +1826,7 @@ class RoboHubGeraet extends IPSModule
         'KachelRaeume' => 'raeume', 'KachelStation' => 'station', 'KachelProgramme' => 'programme', 'KachelZeitplaene' => 'zeitplaene',
         'KachelUebersicht' => 'uebersicht', 'KachelTeile' => 'teile', 'KachelDetails' => 'details', 'KachelHindernisse' => 'hindernisse',
     ];
-    private const KACHEL_TEXTE = ['language code: en', 'charging', 'full', 'Currently not reachable', 'Display only — control not enabled for this page', 'Map', 'Station', 'Live · %s', 'Mow zone', 'Clean room', 'Mode as set', 'Suction level as set', 'Mowing %s', 'Cleaning %s', 'Mow %s', 'Clean %s', 'Schedules', 'Schedule off', 'Schedule on', 'on', 'off', 'Overview', 'Consumables', 'Reset %s', 'Yes, reset', 'No', 'Reset after replacing/cleaning', '%s more OK', 'All %s OK', 'less', 'As of %s', '%s sent …', 'sent', 'rejected', 'No connection to Symcon', 'Start', 'Pause', 'Locate', 'Room names in the map', 'Hide names', 'Show names', 'Enlarge map', 'Shrink map', 'Close', 'Settings', 'Details', 'Routines', 'Routine %s', 'Empty dustbin', 'Wash mop', 'Dry mop', 'Stop station task',
+    private const KACHEL_TEXTE = ['language code: en', 'charging', 'full', 'Currently not reachable', 'Display only — control not enabled for this page', 'Map', 'Station', 'Live · %s', 'Mow zone', 'Clean room', 'Mode as set', 'Suction level as set', 'Mowing %s', 'Cleaning %s', 'Mow %s', 'Clean %s', 'Schedules', 'Schedule off', 'Schedule on', 'on', 'off', 'Overview', 'Consumables', 'Reset %s', 'Yes, reset', 'No', 'Reset after replacing/cleaning', '%s more OK', 'All %s OK', 'less', 'As of %s', '%s sent …', 'sent', 'rejected', 'No connection to Symcon', 'Start', 'Pause', 'Locate', 'Room names in the map', 'Hide names', 'Show names', 'Enlarge map', 'Shrink map', 'Close', 'Settings', 'Details', 'Routines', 'Routine %s', 'Empty dustbin', 'Wash mop', 'Dry mop', 'Stop station task', 'Clear station error', '%s left',
         'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey', '%s washes', 'Camera', 'Recently detected', 'Loading photo …', 'Photo not available in full size'];
     /** „Lädt" mit vollem Akku gilt als „In der Station" (voll). */
     private static function zustandBeiVollemAkku(int $zustand, ?int $akku): int

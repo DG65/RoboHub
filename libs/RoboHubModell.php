@@ -114,6 +114,8 @@ final class RoboHubModell
     public const BEFEHL_MOPP_WASCHEN   = 7;
     public const BEFEHL_MOPP_TROCKNEN  = 8;
     public const BEFEHL_STATION_STOPP  = 9;
+    /** Stationsfehler quittieren wie „Erledigt“ in der App (0.68.0, Roborock). */
+    public const BEFEHL_STATION_FEHLER = 10;
 
     /** Die fünf Grundbefehle (vor 0.52.0 die ganze Liste) — Vorgabe für Treiber ohne eigenen Befehlsumfang. */
     public const BEFEHLE_GRUND = ['start', 'pause', 'stopp', 'station', 'orten'];
@@ -128,6 +130,7 @@ final class RoboHubModell
         self::BEFEHL_MOPP_WASCHEN  => ['Wash mop', 'faucet'],
         self::BEFEHL_MOPP_TROCKNEN => ['Dry mop', 'sun'],
         self::BEFEHL_STATION_STOPP => ['Stop station task', 'circle-xmark'],
+        self::BEFEHL_STATION_FEHLER => ['Clear station error', 'circle-check'],
     ];
 
     /** Befehlswert → Befehlsname, wie ihn die Treiber in befehl() erwarten. */
@@ -141,6 +144,7 @@ final class RoboHubModell
         self::BEFEHL_MOPP_WASCHEN  => 'moppWaschen',
         self::BEFEHL_MOPP_TROCKNEN => 'moppTrocknen',
         self::BEFEHL_STATION_STOPP => 'stationStopp',
+        self::BEFEHL_STATION_FEHLER => 'stationFehlerBeheben',
     ];
 
     /**
@@ -206,6 +210,9 @@ final class RoboHubModell
         'Schmutzwasser'      => ['Dirty water', 3, '', 0, 62],
         'Staubbeutel'        => ['Dust bag', 3, '', 0, 63],
         'Reinigungsmittel'   => ['Detergent', 3, '', 0, 64],
+        // 0.68.0 (Umfrage 144636/202): Fehler der Station und Restzeit beim Trocknen (Roborock).
+        'Stationsfehler'     => ['Station error', 3, '', 0, 68],
+        'TrocknenRest'       => ['Mop drying time left', 1, ' min', 0, 69],
         'GesamtFlaeche'      => ['Cleaned area total', 1, ' m²', 0, 70],
         'GesamtDauer'        => ['Cleaning time total', 1, ' h', 0, 71],
         'GesamtAnzahl'       => ['Cleanings total', 1, '', 0, 72],
