@@ -71,6 +71,8 @@ trait RoboHubDreameKarte
         // Raum-Einstellungen mit dem Stand der App stehen im Kartenobjekt hinter 6.3 (ioBroker
         // mapController _loadCleansetFromObject); die Karte selbst trägt keine.
         $this->dbg('Karte', self::kartenKennung($roh));
+        // Raumnamen so, wie sie in der Karte stehen (Forum AKL 144636/254: „Esszimmer“ kam als „Dining rnom“ an).
+        $this->dbg('Karte', 'Räume in der Karte: ' . self::segmenteText((array)($roh['json']['seg_inf'] ?? [])));
         $info = 'Kartendatei ' . json_encode($aufbau) . ' | ' . self::kartenKennung($roh) . ' | ';
         // Fehlersuche: Gerätedaten der Cloud (beim Mäher stehen dort Karte und Pläne) —
         // Felder, Größen und kurze Inhalte, um den Ablageort der App-Raumeinstellungen zu finden.
@@ -427,6 +429,22 @@ trait RoboHubDreameKarte
      * $imBild: Raumnummern, die in der Karte Bildpunkte haben — Einträge ohne (gelöschte/deaktivierte
      * Räume, Forum: „Raum 6 und 11 gibt es nicht mehr") fallen weg wie bei Tasshack (map.py is_unmmaped).
      */
+    /** Kurzfassung von seg_inf für den Debug: „id: Typ t/Index i, Name „…“ (roh …)“ je Raum. */
+    public static function segmenteText(array $segmente): string
+    {
+        $aus = [];
+        foreach ($segmente as $id => $seg) {
+            if (!is_array($seg)) {
+                continue;
+            }
+            $roh = (string)($seg['name'] ?? '');
+            $name = $roh !== '' ? (string)base64_decode($roh, true) : '';
+            $aus[] = $id . ': Typ ' . (int)($seg['type'] ?? 0) . '/Index ' . (int)($seg['index'] ?? 0)
+                . ($roh !== '' ? ', Name „' . $name . '“ (roh ' . $roh . ')' : ', ohne Namen');
+        }
+        return $aus === [] ? 'keine' : implode('; ', $aus);
+    }
+
     public static function raeumeAusSegmenten(array $segmente, ?array $imBild = null, array $versteckt = []): array
     {
         $raeume = [];

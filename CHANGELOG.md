@@ -25,6 +25,9 @@
 - Übersetzungen je Echtzeit-Meldung gespart (Grenze 50 im Prüfstand war mit dem Stationsabschnitt erreicht): reine Zahlen ohne
   Translate (`RoboHubText::t`), Dreame-Stationstext nur den aktuellen übersetzen (vorher alle acht — dabei standen „Ready“,
   „Drying“, „Paused“ unübersetzt in der Variable „Station“), Reinigungsmodi englisch in den Optionen (vorher doppelt übersetzt).
+- Dreame/MOVA: Debug „Karte“ zeigt die Räume so, wie sie in der Karte stehen (Typ, Index, Name, Rohwert) — Forum AKL #254:
+  „Esszimmer“ kam als „Dining rnom“ an, der Text steht in keiner RoboHub-Tabelle (RAUMTYPEN sagt „Dining room“), stammt also
+  aus dem Namensfeld der Karte. Ursache offen bis zu AKLs Debug-Zeile.
 
 ## 0.67.12 (12.12.2026)
 

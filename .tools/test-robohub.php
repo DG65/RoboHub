@@ -738,6 +738,8 @@ $geraet->Aktualisieren();
 
 abschnitt('Karte → Räume');
 $segs = ['3' => ['type' => 4, 'index' => 0], '5' => ['type' => 0, 'name' => base64_encode('Hobbykeller')], '7' => ['type' => 2, 'index' => 1]];
+check('Debug-Text der Räume: Typ, Index, Name und Rohwert (Forum AKL 144636/254)', RoboHubDreame::segmenteText($segs)
+    === '3: Typ 4/Index 0, ohne Namen; 5: Typ 0/Index 0, Name „Hobbykeller“ (roh ' . base64_encode('Hobbykeller') . '); 7: Typ 2/Index 1, ohne Namen', RoboHubDreame::segmenteText($segs));
 $bild = str_repeat("\0", 4 * 3);
 $kopf = pack('v', 1) . "\0\0" . chr(73) . str_repeat("\0", 14) . pack('v', 4) . pack('v', 3) . "\0\0\0\0";
 $roh = $kopf . $bild . json_encode(['seg_inf' => $segs]);
