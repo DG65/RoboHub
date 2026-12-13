@@ -29,6 +29,7 @@ trait RoboHubFormular
         '0.68.0' => [
             '• New: tile section "Station" (forum survey 144636/202): everything about the dock in one place – what it is doing (emptying, washing, drying with time left), clean/dirty water, dust bag and detergent in green/red, the station error, the station settings, its consumables (wash tray, cleaning brush) and the station buttons. Only what the robot reports appears.',
             '• New (Roborock): variables "Station error" and "Mop drying time left", the station state (ready, emptying, washing, drying) and the command "Clear station error" (ROBO_StationsfehlerBeheben) – like "Resolved" in the app; some station errors stay until they are acknowledged, even after refilling the tank.',
+            '• New (Dreame/MOVA): variable "Mop wetness" (1–32, like the slider in the app; 5 = slightly dry, 16 = moist, 27 = wet), switchable in the tile under "Settings" – newer models with mop wetness levels had no water setting in RoboHub so far.',
         ],
         '0.67.12' => [
             '• Changed (Roborock): an update now asks only for the state plus one of the less urgent values (consumables, statistics, Do not disturb, volume – taking turns) instead of all five at once. The Saros 20 answers only a few requests in quick succession; this left gaps and made the room query fail ("did not respond to get_room_mapping"). Only the state is asked again if it is missing.',

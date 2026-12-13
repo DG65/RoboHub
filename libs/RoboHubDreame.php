@@ -711,9 +711,18 @@ PEM;
             $w['Wassermenge'] = (int)$p['4.5'];
             $optionen['Wassermenge'] = [1 => 'Low', 2 => 'Medium', 3 => 'High'];
         }
+        // Feuchtigkeit beim Wischen (Tasshack WETNESS_LEVEL 28.1, number.py: 1–32 bei Dreame/MOVA; 1–15 nur bei xiaomi.vacuum,
+        // die RoboHub nicht über die Dreame-Cloud führt). App-Stufen „leicht trocken / feucht / nass“ = Tasshacks
+        // _water_volume_to_wetness 5 / 16 / 27. Forum AKL 144636/254 (P50 Ultra: App 24), Barny r9547a liefert 16.
+        if (isset($p['28.1']) && is_numeric($p['28.1'])) {
+            $feucht = (int)$p['28.1'];
+            $w['Feuchtigkeit'] = $feucht;
+            $optionen['Feuchtigkeit'] = self::feuchtigkeitsStufen($feucht);
+        }
         if (isset($p['4.23'])) {
             $w['Reinigungsmodus'] = $this->reinigungsmodusLesen((int)$p['4.23'], $p);
-            $optionen['Reinigungsmodus'] = [0 => 'Vacuum', 1 => 'Mop', 2 => RoboHubText::t('Vacuum and mop'), 3 => RoboHubText::t('Vacuum first, then mop')];
+            // Englisch lassen: übersetzt wird bei der Anzeige (sonst zweimal — erst hier, dann der deutsche Text noch einmal).
+            $optionen['Reinigungsmodus'] = [0 => 'Vacuum', 1 => 'Mop', 2 => 'Vacuum and mop', 3 => 'Vacuum first, then mop'];
         }
         $route = self::schalterLesen($p['4.50'] ?? null)['CleanRoute'] ?? null;
         if (is_numeric($route) && (int)$route > 0) {
@@ -748,7 +757,9 @@ PEM;
         $w['SchmutzwasserbehaelterRest'] = isset($p['26.1']) ? (float)$p['26.1'] : null;
 
         if (isset($p['4.25'])) {
-            $w['Station'] = [0 => 'Ready', 1 => RoboHubText::t('Washing'), 2 => 'Drying', 3 => RoboHubText::t('Robot returning'), 4 => 'Paused', 5 => RoboHubText::t('Filling water'), 6 => RoboHubText::t('Filling water'), 7 => RoboHubText::t('Returning to dry')][(int)$p['4.25']] ?? RoboHubText::t('State %s', (int)$p['4.25']);
+            // Nur den aktuellen Text übersetzen (Echtzeit-Meldungen: jede Übersetzung kostet, Forum power1625 144636/75).
+            $stationText = [0 => 'Ready', 1 => 'Washing', 2 => 'Drying', 3 => 'Robot returning', 4 => 'Paused', 5 => 'Filling water', 6 => 'Filling water', 7 => 'Returning to dry'][(int)$p['4.25']] ?? null;
+            $w['Station'] = $stationText !== null ? RoboHubText::wert($stationText) : RoboHubText::t('State %s', (int)$p['4.25']);
         }
         if (isset($p['27.1'])) {
             // 3 = CHECKING (Tasshack DreameVacuumCleanWaterTankStatus): Station prüft gerade — kein Hinweis.
@@ -1161,8 +1172,31 @@ PEM;
         return $aus;
     }
 
+    /** Auswahl 1–32; die drei App-Stufen mit Namen (Tasshack 5/16/27). Ein Wert außerhalb bleibt sichtbar. */
+    public static function feuchtigkeitsStufen(int $aktuell): array
+    {
+        // Englisch gespeichert, übersetzt wird bei der Anzeige (Zahlen ohne Übersetzungsaufruf).
+        $namen = [5 => '5 (slightly dry)', 16 => '16 (moist)', 27 => '27 (wet)'];
+        $aus = [];
+        foreach (range(1, self::FEUCHTE_MAX) as $n) {
+            $aus[$n] = $namen[$n] ?? (string)$n;
+        }
+        if (!isset($aus[$aktuell])) {
+            $aus[$aktuell] = (string)$aktuell;
+        }
+        return $aus;
+    }
+
     private function setze(array $buendel, string $did, string $feld, int $wert): string
     {
+        if ($feld === 'Feuchtigkeit') {
+            if ($wert < 1 || $wert > self::FEUCHTE_MAX) {
+                throw new RoboHubFehler(RoboHubText::t('Mop wetness must be between 1 and %s.', self::FEUCHTE_MAX));
+            }
+            // Tasshack set_wetness_level: set_properties 28.1 = Stufe.
+            $this->setzeProperty($buendel, $did, 28, 1, $wert);
+            return RoboHubText::t('Mop wetness sent.');
+        }
         if ($feld === 'Reinigungsroute') {
             if ($wert < 1 || $wert > 4) {
                 throw new RoboHubFehler(RoboHubText::t('Setting "%s" is not writable.', $feld));
@@ -1212,6 +1246,8 @@ PEM;
             throw new RoboHubFehler(RoboHubText::t('The robot rejected the setting (code %s).', $code));
         }
     }
+
+    private const FEUCHTE_MAX = 32;
 
     // Vordefinierte Raumtypen (ioBroker lib/cleanset.js).
     private const RAUMTYPEN = [

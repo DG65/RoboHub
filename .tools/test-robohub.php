@@ -710,6 +710,32 @@ check('Route „Schnell“ → set_properties 4.50 = {"k":"CleanRoute","v":4}', 
     && $set['value'] === '{"k":"CleanRoute","v":4}' && variable(2000, 'Reinigungsroute')['value'] === 4, json_encode($set));
 unset(FakeCloud::$props['4.50']);
 
+// 0.68.0 (Forum AKL 144636/254, MOVA P50 Ultra): Feuchtigkeit beim Wischen 28.1 (Tasshack WETNESS_LEVEL, 1–32).
+$nF = $rtD->normalisiere('dreame.vacuum.r9547a', ['28.1' => 24, '4.5' => 2]);
+check('Feuchtigkeit: Wert aus 28.1, Stufen 1–32, App-Stufen 5/16/27 benannt, keine Wassermenge daneben',
+    ($nF['werte']['Feuchtigkeit'] ?? null) === 24 && array_keys($nF['optionen']['Feuchtigkeit'] ?? []) === range(1, 32)
+    && ($nF['optionen']['Feuchtigkeit'][27] ?? '') === '27 (wet)' && RoboHubText::wert('27 (wet)') === '27 (nass)' && ($nF['optionen']['Feuchtigkeit'][24] ?? '') === '24'
+    && !isset($nF['werte']['Wassermenge']), json_encode($nF['optionen']['Feuchtigkeit'] ?? null, JSON_UNESCAPED_UNICODE));
+check('… ohne 28.1 keine Feuchtigkeit (ältere Modelle: Wassermenge 4.5)', !isset($rtD->normalisiere('dreame.vacuum.r95475', ['4.5' => 2])['werte']['Feuchtigkeit']));
+FakeCloud::$props['28.1'] = 16;
+$geraet->Aktualisieren();
+$kdF = kachelJson($geraet->GetVisualizationTile());
+check('… in der Kachel unter „Einstellungen“ schaltbar', in_array('Feuchtigkeit', array_column((array)($kdF['einstellungen'] ?? []), 'id'), true)
+    && variable(2000, 'Feuchtigkeit')['value'] === 16, json_encode(array_column((array)($kdF['einstellungen'] ?? []), 'id')));
+FakeCloud::$anfragen = [];
+$geraet->RequestAction('Feuchtigkeit', 27);
+$set = null;
+foreach (FakeCloud::befehle() as $c) { if ($c['method'] === 'set_properties') { $set = $c['params'][0]; } }
+check('Feuchtigkeit 27 → set_properties 28.1 = 27', $set !== null && $set['siid'] === 28 && $set['piid'] === 1 && $set['value'] === 27
+    && variable(2000, 'Feuchtigkeit')['value'] === 27, json_encode($set));
+FakeCloud::$anfragen = [];
+$geraet->RequestAction('Feuchtigkeit', 40);
+$set = null;
+foreach (FakeCloud::befehle() as $c) { if ($c['method'] === 'set_properties') { $set = $c['params'][0]; } }
+check('… außerhalb 1–32: nichts gesendet, Variable bleibt', $set === null && variable(2000, 'Feuchtigkeit')['value'] === 27);
+unset(FakeCloud::$props['28.1']);
+$geraet->Aktualisieren();
+
 abschnitt('Karte → Räume');
 $segs = ['3' => ['type' => 4, 'index' => 0], '5' => ['type' => 0, 'name' => base64_encode('Hobbykeller')], '7' => ['type' => 2, 'index' => 1]];
 $bild = str_repeat("\0", 4 * 3);

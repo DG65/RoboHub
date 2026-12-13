@@ -41,7 +41,8 @@ final class RoboHubText
     /** Text übersetzen; mit Argumenten wie sprintf (Platzhalter %s, ein Prozentzeichen als %%). */
     public static function t(string $text, ...$args): string
     {
-        if (self::$uebersetzer === null) {
+        if (self::$uebersetzer === null || ctype_digit($text)) {
+            // Reine Zahlen (z. B. Feuchtigkeitsstufen 1–32) gibt es in keiner Sprache anders — kein Translate-Aufruf.
             $uebersetzt = $text;
         } elseif (isset(self::$gemerkt[$text])) {
             $uebersetzt = self::$gemerkt[$text];

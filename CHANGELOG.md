@@ -18,6 +18,13 @@
   Stationsfehler (python-roborock `StatusTrait.resolve_error`, HA-Knopf `resolve_dock_error`). Roborock-Treiber meldet ihn per
   `befehlsumfang()` nur mit Station, die `dock_error_status` liefert (nicht Q7). Ohne Fehler: verständliche Ablehnung, nichts
   gesendet. **Live ungeprüft.** Prüfstand + 6 Gegenproben gefangen.
+- **Dreame/MOVA: Feuchtigkeit 28.1** (Forum AKL 144636/254, MOVA P50 Ultra: beim Wischen keine Wassereinstellung). Geräte mit
+  28.1 bekamen schon bisher keine „Wassermenge“ (4.5 wirkungslos), aber auch nichts anderes. Tasshack (MIT) WETNESS_LEVEL 28.1,
+  number.py 1–32 (1–15 nur xiaomi.vacuum), Schreiben `set_properties 28.1`; App-Stufen 5/16/27 aus `_water_volume_to_wetness`.
+  Barny r9547a liefert 28.1 = 16 (live gelesen 13.12.). Schreiben live ungeprüft. 4 Gegenproben gefangen.
+- Übersetzungen je Echtzeit-Meldung gespart (Grenze 50 im Prüfstand war mit dem Stationsabschnitt erreicht): reine Zahlen ohne
+  Translate (`RoboHubText::t`), Dreame-Stationstext nur den aktuellen übersetzen (vorher alle acht — dabei standen „Ready“,
+  „Drying“, „Paused“ unübersetzt in der Variable „Station“), Reinigungsmodi englisch in den Optionen (vorher doppelt übersetzt).
 
 ## 0.67.12 (12.12.2026)
 

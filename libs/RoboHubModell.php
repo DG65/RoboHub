@@ -192,6 +192,8 @@ final class RoboHubModell
         'Regenverzoegerung'  => ['Rain delay', 3, '', 0, 39],
         'Zeitzuschlag'       => ['Zeitzuschlag', 3, '', 0, 46],
         'Reinigungsroute'    => ['Cleaning route', 3, '', 0, 47],
+        // 0.68.0 (Forum AKL 144636/254, MOVA P50 Ultra): Feuchtigkeit beim Wischen 1–32 (Dreame/MOVA 28.1).
+        'Feuchtigkeit'       => ['Mop wetness', 3, '', 0, 48],
         'Flaeche'            => ['Cleaned area', 1, ' m²', 0, 40],
         'Dauer'              => ['Cleaning time', 1, ' min', 0, 41],
         'Fortschritt'        => ['Progress', 1, ' %', 0, 42],
