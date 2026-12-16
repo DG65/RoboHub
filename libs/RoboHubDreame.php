@@ -390,6 +390,13 @@ class RoboHubDreame extends RoboHubTreiberBasis
             }
         }
         $fehlBloecke = count($fehl);
+        // Feuchtigkeit 28.1 ist ein eigener Block. Fehlt sie bei einem Abruf (Aussetzer oder Blocksperre), sähe das Gerät wie ein
+        // altes Modell aus und bekäme die wirkungslose „Wassermenge“ geschrieben (Forum AKL 144636/261, P50 Ultra: um 03:40
+        // „Wassermenge“ gesetzt). Darum den letzten bekannten Wert aus dem Stand übernehmen.
+        $vorher = (array)($geraet['stand'] ?? []);
+        if (!isset($p['28.1']) && isset($vorher['28.1']) && $klasse === RoboHubModell::KLASSE_SAUGER) {
+            $p['28.1'] = $vorher['28.1'];
+        }
         // Zusammenfassung als Grundwert, echte Abfrage gewinnt (Reihenfolge wie ioBroker).
         if (!isset($p['2.1']) && isset($eintrag['latestStatus']) && $klasse === RoboHubModell::KLASSE_SAUGER) {
             $p['2.1'] = (int)$eintrag['latestStatus'];

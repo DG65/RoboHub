@@ -733,6 +733,16 @@ $geraet->RequestAction('Feuchtigkeit', 40);
 $set = null;
 foreach (FakeCloud::befehle() as $c) { if ($c['method'] === 'set_properties') { $set = $c['params'][0]; } }
 check('… außerhalb 1–32: nichts gesendet, Variable bleibt', $set === null && variable(2000, 'Feuchtigkeit')['value'] === 27);
+// Forum AKL 144636/261: fehlt der Block 28 bei einem Abruf, bleibt das Gerät ein Feuchtigkeits-Gerät (keine „Wassermenge“).
+FakeCloud::$props['4.5'] = 1;
+$geraet->Aktualisieren();
+$wasserVorher = variable(2000, 'Wassermenge')['value'] ?? null;
+FakeCloud::$props['4.5'] = 3;
+FakeCloud::$ausfall[28] = true;
+$geraet->Aktualisieren();
+check('Block 28 fällt aus → Feuchtigkeit bleibt 16, „Wassermenge“ wird nicht geschrieben', variable(2000, 'Feuchtigkeit')['value'] === 16
+    && (variable(2000, 'Wassermenge')['value'] ?? null) === $wasserVorher, json_encode([$wasserVorher, variable(2000, 'Wassermenge')['value'] ?? null]));
+unset(FakeCloud::$ausfall[28], FakeCloud::$props['4.5']);
 unset(FakeCloud::$props['28.1']);
 $geraet->Aktualisieren();
 

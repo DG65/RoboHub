@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.68.1' => [
+            '• Fix (Dreame/MOVA): if a robot with mop wetness levels skipped that value during an update, RoboHub treated it like an older model and wrote the variable "Water level", which has no effect there. The last known wetness now stays; an existing "Water level" variable can be deleted.',
+        ],
         '0.68.0' => [
             '• New: tile section "Station" (forum survey 144636/202): everything about the dock in one place – what it is doing (emptying, washing, drying with time left), clean/dirty water, dust bag and detergent in green/red, the station error, the station settings, its consumables (wash tray, cleaning brush) and the station buttons. Only what the robot reports appears.',
             '• New (Roborock): variables "Station error" and "Mop drying time left", the station state (ready, emptying, washing, drying) and the command "Clear station error" (ROBO_StationsfehlerBeheben) – like "Resolved" in the app; some station errors stay until they are acknowledged, even after refilling the tank.',

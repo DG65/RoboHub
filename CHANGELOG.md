@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.68.1 (16.12.2026)
+
+- **Dreame/MOVA: Feuchtigkeit aus dem letzten Stand, wenn Block 28 fehlt** (Forum AKL 144636/261, MOVA P50 Ultra `mova.vacuum.r2519a`):
+  „Wassermenge“ wurde um 03:40 geschrieben, obwohl das Gerät 28.1 liefert. 28.1 ist ein eigener Abfrageblock; bleibt er aus
+  (Aussetzer, danach 1 h Blocksperre), galt das Gerät als altes Modell. Jetzt übernimmt `zustand()` 28.1 aus `$geraet['stand']`
+  (Schnappschuss). Prüfstand + 1 Gegenprobe gefangen.
+- Live bestätigt von AKL (#261): Feuchtigkeit (20) und Reinigungsroute (Intensiv) lesen = App. „Dining rnom“ war ein alter Name im
+  Roboter — nach Umbenennen in der App und „Räume laden“ richtig.
+
 ## 0.68.0 (13.12.2026)
 
 - **Kachel-Abschnitt „Station“** (Umfrage Forum 144636/202, Stand 13.12.: 4 Teilnehmer, Aufbau 1× Reiter / 1× wie bisher /
