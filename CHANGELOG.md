@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.68.2 (16.12.2026)
+
+- **Eufy: Ankers eigener MQTT-Server** (Forum skeal 144636/262, X10 Pro Omni, SymBox Pro, Symcon 10.0): `get_user_mqtt_info` nennt
+  `aiot-mqtt-eu.anker.com` statt `*.iot.*.amazonaws.com`, RoboHub lehnte die Anmeldung ab. `RoboHubEufy::mqttWurzelFuer()` ordnet
+  jedem zugelassenen Server seine Wurzel zu: AWS → Amazon Root CA 1, `aiot-mqtt-<region>.anker.com` → Go Daddy Root G2
+  (`ANKER_WURZEL`, aus dem macOS-Systemspeicher, SHA-256 45:14:0B:…:8E:DA). Live 16.12.: TLS zum Anker-Server mit G2 gelingt, mit
+  Amazon-Wurzel nicht. Fremde Server bleiben abgelehnt. Prüfstand + 3 Gegenproben gefangen. Ob Anmeldung/Themen am Anker-Server
+  genauso laufen wie bei AWS (jeppesens/eufy-clean verbindet sich ohne Unterschied), zeigt erst skeal.
+
 ## 0.68.1 (16.12.2026)
 
 - **Dreame/MOVA: Feuchtigkeit aus dem letzten Stand, wenn Block 28 fehlt** (Forum AKL 144636/261, MOVA P50 Ultra `mova.vacuum.r2519a`):

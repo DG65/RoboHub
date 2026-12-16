@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.68.2' => [
+            '• Fix (Eufy): newer Eufy accounts name Anker\'s own MQTT server (aiot-mqtt-eu.anker.com) instead of AWS IoT, and the sign-in failed. RoboHub now accepts it and checks it against its certificate authority (GoDaddy Root G2), still without relaxing any certificate check.',
+        ],
         '0.68.1' => [
             '• Fix (Dreame/MOVA): if a robot with mop wetness levels skipped that value during an update, RoboHub treated it like an older model and wrote the variable "Water level", which has no effect there. The last known wetness now stays; an existing "Water level" variable can be deleted.',
         ],

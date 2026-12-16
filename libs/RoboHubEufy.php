@@ -36,6 +36,36 @@ class RoboHubEufy extends RoboHubTreiberBasis
     private const GERAETE = 'https://aiot-clean-api-pr.eufylife.com/app/devicerelation/get_device_list';
     private const MQTT_INFO = 'https://aiot-clean-api-pr.eufylife.com/app/devicemanage/get_user_mqtt_info';
     private const AGENT = 'EufyHome-Android-3.1.3-753';
+    /**
+     * Neuere Eufy-Konten nennen Ankers eigenen MQTT-Server (aiot-mqtt-eu.anker.com, Forum skeal 144636/262) statt AWS IoT.
+     * Dessen Kette endet bei Go Daddy Root Certificate Authority - G2 (live 16.12.2026 geprüft; Amazon Root CA 1 scheitert dort).
+     * SHA-256 45:14:0B:32:47:EB:9C:C8:C5:B4:F0:D7:B5:30:91:F7:32:92:08:9E:6E:5A:63:E2:74:9D:D3:AC:A9:19:8E:DA, gültig bis 31.12.2037.
+     */
+    public const ANKER_WURZEL = <<<PEM
+-----BEGIN CERTIFICATE-----
+MIIDxTCCAq2gAwIBAgIBADANBgkqhkiG9w0BAQsFADCBgzELMAkGA1UEBhMCVVMx
+EDAOBgNVBAgTB0FyaXpvbmExEzARBgNVBAcTClNjb3R0c2RhbGUxGjAYBgNVBAoT
+EUdvRGFkZHkuY29tLCBJbmMuMTEwLwYDVQQDEyhHbyBEYWRkeSBSb290IENlcnRp
+ZmljYXRlIEF1dGhvcml0eSAtIEcyMB4XDTA5MDkwMTAwMDAwMFoXDTM3MTIzMTIz
+NTk1OVowgYMxCzAJBgNVBAYTAlVTMRAwDgYDVQQIEwdBcml6b25hMRMwEQYDVQQH
+EwpTY290dHNkYWxlMRowGAYDVQQKExFHb0RhZGR5LmNvbSwgSW5jLjExMC8GA1UE
+AxMoR28gRGFkZHkgUm9vdCBDZXJ0aWZpY2F0ZSBBdXRob3JpdHkgLSBHMjCCASIw
+DQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAL9xYgjx+lk09xvJGKP3gElY6SKD
+E6bFIEMBO4Tx5oVJnyfq9oQbTqC023CYxzIBsQU+B07u9PpPL1kwIuerGVZr4oAH
+/PMWdYA5UXvl+TW2dE6pjYIT5LY/qQOD+qK+ihVqf94Lw7YZFAXK6sOoBJQ7Rnwy
+DfMAZiLIjWltNowRGLfTshxgtDj6AozO091GB94KPutdfMh8+7ArU6SSYmlRJQVh
+GkSBjCypQ5Yj36w6gZoOKcUcqeldHraenjAKOc7xiID7S13MMuyFYkMlNAJWJwGR
+tDtwKj9useiciAF9n9T521NtYJ2/LOdYq7hfRvzOxBsDPAnrSTFcaUaz4EcCAwEA
+AaNCMEAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYE
+FDqahQcQZyi27/a9BUFuIMGU2g/eMA0GCSqGSIb3DQEBCwUAA4IBAQCZ21151fmX
+WWcDYfF+OwYxdS2hII5PZYe096acvNjpL9DbWu7PdIxztDhC2gV7+AJ1uP2lsdeu
+9tfeE8tTEH6KRtGX+rcuKxGrkLAngPnon1rpN5+r5N9ss4UXnT3ZJE95kTXWXwTr
+gIOrmgIttRD02JDHBHNA7XIloKmf7J6raBKZV8aPEjoJpL1E/QYVN8Gb5DKj7Tjo
+2GTzLH4U/ALqn83/B2gX2yKQOC16jdFU8WnjXzPKej17CuPKf1855eJ1usV2GDPO
+LPAvTK33sefOT6jEm0pUBsV/fdUID+Ic/n4XuKxe9tQWskMJDE32p2u0mYRlynqI
+4uJEvlz36hz1
+-----END CERTIFICATE-----
+PEM;
 
     // Modellcodes (const.py EUFY_CLEAN_DEVICES, Auswahl).
     private const MODELLE = [
@@ -130,8 +160,8 @@ class RoboHubEufy extends RoboHubTreiberBasis
                 throw new RoboHubFehler(RoboHubText::t('Eufy did not deliver complete MQTT access (%s missing).', $feld));
             }
         }
-        if (!preg_match('/^[a-z0-9-]+\.iot\.[a-z0-9-]+\.amazonaws\.com$/i', (string)$m['endpoint_addr'])) {
-            throw new RoboHubFehler(RoboHubText::t('Eufy names the MQTT server "%s", RoboHub only connects to AWS IoT here. Robot mowers like the E15 do not use this way: for them choose the vendor "Eufy robot mower E15" in the account.', (string)$m['endpoint_addr']));
+        if (self::mqttWurzelFuer((string)$m['endpoint_addr']) === null) {
+            throw new RoboHubFehler(RoboHubText::t('Eufy names the MQTT server "%s", RoboHub only connects to AWS IoT or Anker here. Robot mowers like the E15 do not use this way: for them choose the vendor "Eufy robot mower E15" in the account.', (string)$m['endpoint_addr']));
         }
         return $b + ['mqtt' => (string)$m['endpoint_addr'], 'thing' => (string)$m['thing_name'], 'zert' => (string)$m['certificate_pem'],
             'schluessel' => (string)$m['private_key'], 'userId' => (string)$m['user_id'], 'app' => (string)($m['app_name'] ?? 'eufy_home')];
@@ -444,11 +474,23 @@ class RoboHubEufy extends RoboHubTreiberBasis
         $this->mqttSenden($buendel, $client, 'cmd/eufy_home/' . $code . '/' . $geraet['id'] . '/req', $inhalt);
     }
 
+    /** Wurzelzertifikat zum MQTT-Server, den Eufy nennt; null = unbekannter Server (nie ohne Prüfung verbinden). */
+    public static function mqttWurzelFuer(string $host): ?string
+    {
+        if (preg_match('/^[a-z0-9-]+\.iot\.[a-z0-9-]+\.amazonaws\.com$/i', $host)) {
+            return RoboHubWorx::MQTT_WURZEL;
+        }
+        if (preg_match('/^aiot-mqtt-[a-z0-9-]+\.anker\.com$/i', $host)) {
+            return self::ANKER_WURZEL;
+        }
+        return null;
+    }
+
     /** Eine kurze mTLS-Sitzung: verbinden, senden, trennen. Im Prüfstand ersetzbar. */
     protected function mqttSenden(array $buendel, string $client, string $thema, string $inhalt): void
     {
         $ende = microtime(true) + 8.0;
-        $sitzung = RoboHubMqttSitzung::oeffnen((string)$buendel['mqtt'], 8883, RoboHubWorx::MQTT_WURZEL, null, $ende,
+        $sitzung = RoboHubMqttSitzung::oeffnen((string)$buendel['mqtt'], 8883, (string)self::mqttWurzelFuer((string)$buendel['mqtt']), null, $ende,
             (string)$buendel['zert'] . "\n" . (string)$buendel['schluessel']);
         try {
             $sitzung->senden(RoboHubMqtt::connect($client, (string)$buendel['thing'], '', 60));

@@ -124,6 +124,16 @@ FakeEufy::$endpunkt = 'boese.example.com';
 $ek->props['Passwort'] = 'Robo!';
 $t = $ek->Anmelden();
 check('fremder MQTT-Endpunkt: abgelehnt', strpos($t, 'Eufy Mähroboter E15') !== false && strpos($t, 'boese.example.com') !== false && $ek->ReadAttributeString('Buendel') === '', $t);
+// Forum skeal 144636/262: neuere Konten nennen Ankers eigenen Server → angenommen, geprüft gegen GoDaddy G2 (nicht Amazon).
+FakeEufy::$endpunkt = 'aiot-mqtt-eu.anker.com';
+$t = $ek->Anmelden();
+$eb = json_decode($ek->ReadAttributeString('Buendel'), true);
+check('Anker-MQTT-Server: angenommen, Wurzel GoDaddy G2; Fremdserver mit anker.com im Namen abgelehnt', strpos($t, '✅ Angemeldet') === 0 && ($eb['mqtt'] ?? '') === 'aiot-mqtt-eu.anker.com'
+    && RoboHubEufy::mqttWurzelFuer('aiot-mqtt-eu.anker.com') === RoboHubEufy::ANKER_WURZEL && strpos(RoboHubEufy::ANKER_WURZEL, 'BEGIN CERTIFICATE') !== false
+    && RoboHubEufy::mqttWurzelFuer('abc123-ats.iot.eu-central-1.amazonaws.com') === RoboHubWorx::MQTT_WURZEL
+    && RoboHubEufy::mqttWurzelFuer('aiot-mqtt-eu.anker.com.boese.example') === null && RoboHubEufy::mqttWurzelFuer('boese-anker.com') === null, $t);
+$ek->WriteAttributeString('Buendel', '');
+$ek->props['Passwort'] = 'Robo!';
 FakeEufy::$endpunkt = 'abc123-ats.iot.eu-central-1.amazonaws.com';
 FakeEufy::$v2 = false;
 FakeEufy::$anfragen = [];
