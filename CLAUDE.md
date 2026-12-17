@@ -117,6 +117,8 @@
   Noch offen aus alsk1 #204: Mopp angebracht, Wasserkasten, Wasserknappheit, aktueller Raum, letzte Reinigung; Präfix
   „Station:“ in den Variablennamen (nicht gebaut — Namen gehören dem Nutzer). Umfrage-Konstante beim nächsten Release nach
   dem 31.12. leeren.
+- **Dreame/MOVA Feuchtigkeit 28.1 live bestätigt** (AKL #261/#265, MOVA P50 Ultra `mova.vacuum.r2519a`): Lesen = App (20), Schreiben aus
+  der Kachel übernimmt die MOVA-App. Reinigungsroute Intensiv lesen = App. Seit 0.68.1 Übernahme aus dem Stand bei fehlendem Block 28.
 
 ## Live-Karte: Nachladen nach Arbeitsende (0.59.1)
 
