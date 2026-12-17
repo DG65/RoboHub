@@ -599,6 +599,7 @@
   6668 bzw. Tuya-Cloud) nicht gebaut.
 - Zustand per HTTP aus der AIOT-Geräteliste (`dps`), Befehle per MQTT mit Client-Zertifikat (AWS IoT, Amazon Root CA 1 =
   `RoboHubWorx::MQTT_WURZEL`). Zertifikat + Schlüssel im Bündel (gleichwertig zu einem Zugangsschlüssel), Passwort verworfen.
+- **Anker-MQTT-Server (0.68.2, skeal #262/#269):** neuere Konten nennen `aiot-mqtt-<region>.anker.com` (Kette bis GoDaddy G2, `ANKER_WURZEL`). Anmeldung + Zustand am X10 live bestätigt (17.12.2026), Befehle über den Anker-Server noch offen.
 - Lebensdauer von user_center_token und Zertifikat unbekannt — erster Tester zeigt es. Offen: Räume (165/170), Karte (166 Stream),
   Station-Befehle (go_dry, collect_dust), Szenen (180), Echtzeit (Abo `cmd/eufy_home/{Modell}/{SN}/res`), Verschleiß zurücksetzen.
 
