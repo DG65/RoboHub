@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.68.3 (17.12.2026)
+
+- **Roborock: Pufferlimit beim Reinigen** (Forum lugge 144636/273, Saros 20): fünfmal „Buffer went over hard limit of 1024kB.
+  Clearing!“ während einer Reinigung. Laut SetBuffer-Doku löscht Symcon alle Puffer der Instanz, sobald sie zusammen 1024 kB
+  übersteigen. Das Postfach der Dauerverbindung hielt jede Nachricht in einem Ring aus 256 Plätzen (base64), beim Reinigen
+  lief er über. Jetzt nur noch ablegen, wenn eine Anfrage auf dieses Thema wartet (`PostfachWartet`), danach ihre Plätze leeren;
+  Ring 32 Plätze. Pushes laufen unverändert über `pushVerarbeiten`. Prüfstand (300 Pushes à 20 kB < 1024 kB, Antwort kommt
+  weiter an) + 3 Gegenproben gefangen. Live ungeprüft.
+
 ## 0.68.2 (16.12.2026)
 
 - **Eufy: Ankers eigener MQTT-Server** (Forum skeal 144636/262, X10 Pro Omni, SymBox Pro, Symcon 10.0): `get_user_mqtt_info` nennt

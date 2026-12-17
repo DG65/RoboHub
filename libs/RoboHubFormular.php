@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.68.3' => [
+            '• Fix (Roborock): during a cleaning run the account could log "Buffer went over hard limit of 1024kB. Clearing!" several times. Symcon then empties all buffers of the instance. RoboHub now keeps messages from the robot only while a request is waiting for them and clears them right afterwards.',
+        ],
         '0.68.2' => [
             '• Fix (Eufy): newer Eufy accounts name Anker\'s own MQTT server (aiot-mqtt-eu.anker.com) instead of AWS IoT, and the sign-in failed. RoboHub now accepts it and checks it against its certificate authority (GoDaddy Root G2), still without relaxing any certificate check.',
         ],

@@ -654,6 +654,9 @@
   dann wieder 8; „Erreichbar“ ~03:27 für 10–30 s weg (vermutlich Firmware-Neustart, unbelegt). In der Station dauerhaft 8 „Lädt“ auch
   bei 100 % — 100 „Geladen“ kam nie. Gerät (herstellerneutral): 4 + Akku ≥ 100 → 5 + `Laedt` false; „seit“ übersteht Rückkehr binnen
   120 s (`ZustandSeit`). Vorbeugender Neuaufbau (0.59.x) laut lugge erfolgreich: keine Ausfälle mehr im Archiv.
+- **Pufferlimit (0.68.3, lugge #273):** Symcon löscht ALLE Puffer einer Instanz, wenn sie zusammen 1024 kB übersteigen (Namen +
+  Inhalte; einzelner Puffer > 512 kB wird gekürzt, > 256 kB warnt — SetBuffer-Doku). Postfach nur noch bei wartender Anfrage
+  (`PostfachWartet`), Ring 32, danach geleert. Neue große Puffer immer gegen diese Grenze rechnen.
 - **Client Socket ist für Nutzer gesperrt** (GetConfigurationForParent): Notbehelf NIE „im Socket Geöffnet aus/an“ empfehlen
   (Fehler in Forum #181/#182, alsk1 #184). Seit 0.52.3 Knopf „🔁 Echtzeit jetzt neu verbinden“ (`EchtzeitNeuVersuchen`) immer
   sichtbar bei eingeschalteter Echtzeit; hebt Zertifikatssperre auf, Drosselpause (`EchtzeitPauseBis`) bewusst nicht.

@@ -1173,15 +1173,48 @@ class RoboHubKonto extends IPSModule
         }
     }
 
-    // Postfach der dauerhaften Verbindung: ReceiveData legt jede Nachricht ab (Ring aus POSTFACH Plätzen),
-    // eine wartende Anfrage liest ab ihrem Startzähler mit. Symcon führt ReceiveData in einem eigenen Faden aus.
-    private const POSTFACH = 256;
+    // Postfach der dauerhaften Verbindung: ReceiveData legt Nachrichten ab (Ring aus POSTFACH Plätzen), eine wartende
+    // Anfrage liest ab ihrem Startzähler mit. Symcon führt ReceiveData in einem eigenen Faden aus.
+    // 0.68.3 (Forum lugge 144636/273, „Buffer went over hard limit of 1024kB. Clearing!“ fünfmal während einer Reinigung):
+    // Symcon löscht ALLE Puffer der Instanz, sobald sie zusammen 1024 kB übersteigen (SetBuffer-Doku). Bis 0.68.2 lag jede
+    // Nachricht in einem Ring aus 256 Plätzen — beim Reinigen (Pushes, Karten) lief er über. Darum nur noch ablegen, wenn
+    // gerade eine Anfrage auf dieses Thema wartet (`PostfachWartet`), und nach der Anfrage ihre Plätze leeren.
+    private const POSTFACH = 32;
+
+    /** Anfrage meldet sich als wartend an (+1) oder ab (-1); beim Abmelden ihre Plätze leeren. */
+    private function postfachWarten(string $abo, int $schritt): void
+    {
+        $sem = 'RoboHubPostfach_' . $this->InstanceID;
+        $gesperrt = IPS_SemaphoreEnter($sem, 2000);
+        try {
+            $w = json_decode((string)$this->GetBuffer('PostfachWartet'), true) ?: [];
+            $w[$abo] = (int)($w[$abo] ?? 0) + $schritt;
+            if ($w[$abo] <= 0) {
+                unset($w[$abo]);
+                $kennung = '"t":' . json_encode($abo) . ',';
+                for ($i = 0; $i < self::POSTFACH; $i++) {
+                    if (strpos($this->GetBuffer('Postfach' . $i), $kennung) !== false) {
+                        $this->SetBuffer('Postfach' . $i, '');
+                    }
+                }
+            }
+            $this->SetBuffer('PostfachWartet', (string)json_encode($w));
+        } finally {
+            if ($gesperrt) {
+                IPS_SemaphoreLeave($sem);
+            }
+        }
+    }
 
     private function postfachAblegen(string $thema, string $payload): void
     {
         $sem = 'RoboHubPostfach_' . $this->InstanceID;
         $gesperrt = IPS_SemaphoreEnter($sem, 2000);
         try {
+            $w = json_decode((string)$this->GetBuffer('PostfachWartet'), true) ?: [];
+            if ((int)($w[$thema] ?? 0) <= 0) {
+                return;   // niemand wartet: nur Push (pushVerarbeiten), nichts aufheben
+            }
             $n = (int)$this->GetBuffer('PostfachZaehler') + 1;
             $this->SetBuffer('Postfach' . ($n % self::POSTFACH), (string)json_encode(['n' => $n, 't' => $thema, 'p' => base64_encode($payload)]));
             $this->SetBuffer('PostfachZaehler', (string)$n);
@@ -1223,6 +1256,16 @@ class RoboHubKonto extends IPSModule
             $abos[] = $abo;
             $this->SetBuffer('MqttAbos', (string)json_encode($abos));
         }
+        $this->postfachWarten($abo, 1);
+        try {
+            $this->postfachLesen($abo, $ziel, $rahmen, $verarbeite, $frist);
+        } finally {
+            $this->postfachWarten($abo, -1);
+        }
+    }
+
+    private function postfachLesen(string $abo, string $ziel, array $rahmen, callable $verarbeite, float $frist): void
+    {
         $gelesen = (int)$this->GetBuffer('PostfachZaehler');
         foreach ($rahmen as $r) {
             $this->mqttSenden(RoboHubMqtt::publish($ziel, $r));

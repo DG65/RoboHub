@@ -1163,6 +1163,38 @@ $stummFrage();
 check('vorbeugender Neuaufbau nicht bei jeder Anfrage (erst wieder nach 2 h 30 min)', $neuAufbau() === $vorherV + 1);
 $rk->WriteAttributeString('Mqtt', json_encode($mqV));
 
+// 0.68.3 (Forum lugge 144636/273): Symcon löscht alle Puffer der Instanz über 1024 kB (Namen + Inhalte). Pushes ohne wartende
+// Anfrage landen nicht mehr im Postfach; nach einer Anfrage sind ihre Plätze leer.
+$pufferSumme = function () use ($rk): int {
+    $n = 0;
+    foreach ($rk->puffer as $name => $inhalt) {
+        $n += strlen((string)$name) + strlen((string)$inhalt);
+    }
+    return $n;
+};
+$postfachBelegt = function () use ($rk): int {
+    $n = 0;
+    foreach ($rk->puffer as $name => $inhalt) {
+        if (preg_match('/^Postfach\d+$/', (string)$name) && $inhalt !== '') {
+            $n++;
+        }
+    }
+    return $n;
+};
+for ($i = 0; $i < 300; $i++) {
+    mqttVomServer($rk, RoboHubMqtt::publish('rr/m/o/user123/19648f94/abc123', random_bytes(20000)));
+}
+check('300 Pushes à 20 kB beim Reinigen ohne wartende Anfrage: nichts im Postfach, alle Puffer zusammen < 1024 kB',
+    $postfachBelegt() === 0 && $pufferSumme() < 1024 * 1024, $postfachBelegt() . ' Plätze, ' . $pufferSumme() . ' Byte');
+$antwortDa = false;
+$rk->WriteAttributeString('Mqtt', json_encode(['zustand' => 'verbunden'] + (json_decode($rk->ReadAttributeString('Mqtt'), true) ?: [])));
+$ueber->invoke($rk, 'rr/m/o/user123/19648f94/abc123', 'rr/m/i/user123/19648f94/abc123', [$anfrage], function (string $d) use (&$antwortDa): bool {
+    $antwortDa = true;
+    return true;
+}, 0.01);
+check('Anfrage über die Dauerverbindung bekommt ihre Antwort weiterhin; danach Postfach leer und nicht mehr wartend',
+    $antwortDa && $postfachBelegt() === 0 && json_decode($rk->GetBuffer('PostfachWartet'), true) === []);
+
 // 0.52.3 (Forum alsk1 144636/184): Socket-Felder sind gesperrt → Knopf im Konto immer sichtbar, trennt und verbindet neu.
 $rkForm = json_encode(json_decode(konsole($rk->GetConfigurationForm()), true), JSON_UNESCAPED_UNICODE);
 check('Knopf „Echtzeit jetzt neu verbinden“ sichtbar, auch ohne Zertifikatssperre', $rk->ReadAttributeInteger('EchtzeitGesperrtBis') <= time()
