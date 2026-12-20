@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.69.0' => [
+            '• New: tile and standalone page (IPSView) adapt to the width: from 1400 px the map fills the middle and all consumables appear as cards with a bar across the full width; on a phone everything is stacked and the map uses the full width. One page for tablet and phone, the addresses stay the same.',
+        ],
         '0.68.3' => [
             '• Fix (Roborock): during a cleaning run the account could log "Buffer went over hard limit of 1024kB. Clearing!" several times. Symcon then empties all buffers of the instance. RoboHub now keeps messages from the robot only while a request is waiting for them and clears them right afterwards.',
         ],

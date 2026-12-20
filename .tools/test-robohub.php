@@ -2199,6 +2199,12 @@ check('Kurzansicht: Produktbild und Räume standardmäßig aus, Schalter kommen 
 check('… Kurzansicht nutzt denselben Raum-Block wie die volle Ansicht (eine Startlogik)',
     strpos($kurzHtml, 'if (d.kurzRaeume) { h += raeumeBlock(d, bedienbar, true).html; }') !== false && strpos($kurzHtml, 'raeumeBlock(d, bedienbar, false)') !== false
     && strpos($kurzHtml, 'd.kurzBild && d.bild && !bildFehlt') !== false);
+// IPSView-Tablet 1950 × 1140 (20.12.2026): eine Seite für Tablet und Handy. Breit → große Karte, Teile als Kacheln unten;
+// die Kacheln setzen über dieselbe zweistufige Rückfrage zurück wie die Zeile (kein zweiter Weg ohne „Ja, zurücksetzen“).
+check('Breitansicht: Teile als Kacheln mit derselben Zurücksetz-Rückfrage, Handy-Karte höchstens 60 % hoch',
+    strpos($kurzHtml, 'var BREIT_AB = 1400;') !== false && strpos($kurzHtml, "<span>' + teilAktion(t, bedienbar) + '</span></div>'") !== false
+    && substr_count($kurzHtml, "senden(\\'Zuruecksetzen\\'") === 1 && strpos($kurzHtml, "window.innerWidth < 560 ? 'calc(60vh * '") !== false
+    && strpos($kurzHtml, "+ '</div></div>' + u + f;") !== false);
 // Forum alsk1 144636/134: Roboterposition als Variablen (Meter ab der oberen linken Bildecke, Blickrichtung).
 $kAlt = $geraet->ReadAttributeString('Karte');
 $geraet->WriteAttributeString('Karte', json_encode(['bild' => 'x', 'roboter' => ['x' => 25.0, 'y' => 50.0, 'winkel' => -90],

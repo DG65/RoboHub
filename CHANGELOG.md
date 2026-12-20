@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.69.0 (20.12.2026)
+
+- **Breitansicht für Tablet, Handy untereinander** (Dietmars IPSView-Tablet, WebView 1950 × 1140, über die IPSView-Sitzung 20.12.):
+  Bisher drei Spalten oben, die untere Hälfte leer, Karte ~610 px, Teile nur „Alle 7 in Ordnung ›“. Jetzt eine Seite für alle
+  Breiten: ab `BREIT_AB` = 1400 px Mittelspalte doppelt so breit, Karte so hoch wie die Seite abzüglich Teile-Reihe (mind. 14 em),
+  Verbrauchsteile als Kacheln (`teilKachel`, Balken, Stunden/Wäschen, Zurücksetzen über dieselbe Rückfrage `teilAktion`) über die
+  ganze Breite. Unter 560 px Karte in voller Breite, höchstens 60 % der Höhe. 560–1399 px unverändert. Geprüft mit echten Daten
+  (Barny, LiDAX) in 1950 × 1140 (passt ohne Scrollen, ohne Umfrage-Hinweis) und 400 × 860. Prüfstand + Gegenprobe.
+
 ## 0.68.3 (17.12.2026)
 
 - **Roborock: Pufferlimit beim Reinigen** (Forum lugge 144636/273, Saros 20): fünfmal „Buffer went over hard limit of 1024kB.

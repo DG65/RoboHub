@@ -26,6 +26,18 @@ body.eigen{background:var(--seite);padding-top:14px}
 /* Mittelbreit: Karte unter dem Status (links), schmal gehalten. Breit: eigene Spalte in der Mitte. */
 @media (min-width:560px){.layout{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);grid-template-areas:"links rechts" "karte rechts";gap:1.1em 1.6em}}
 @media (min-width:900px){.layout.mitkarte{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.2fr);grid-template-areas:"links karte rechts"}}
+/* Sehr breit (Tablet-WebView 1950 px, IPSView 20.12.2026): Karte bekommt die Mitte, Verbrauchsteile als Kacheln über die ganze Breite
+   (JS-Schwelle BREIT_AB). Schmal (Handy) bleibt alles untereinander — eine Seite für beide. */
+@media (min-width:1400px){.layout.mitkarte{grid-template-columns:minmax(0,.85fr) minmax(0,2fr) minmax(0,1fr)}}
+.unten{margin-top:1.4em}
+.teilkacheln{display:grid;grid-template-columns:repeat(auto-fill,minmax(10em,1fr));gap:.7em}
+.tk{border-radius:.8em;background:var(--fl);padding:.65em .85em;display:flex;flex-direction:column;gap:.35em;font-size:.92em}
+.tk .tkkopf{display:flex;justify-content:space-between;align-items:center;gap:.4em}
+.tk .tkkopf span:first-child{min-width:0;overflow-wrap:anywhere}
+.tk .balken{flex:none;width:100%}
+.tk b{font-size:1.35em;font-weight:600}.tk small{color:var(--fg2);font-size:.85em}
+.tk.rot{background:var(--rotbg);color:var(--rot)}.tk.gelb{background:var(--gelbbg);color:var(--gelb)}
+.tk .mini{margin-left:0}
 .status{display:flex;align-items:center;gap:.9em}
 .sym{width:3.6em;height:3.6em;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1em;flex:none}
 .sym span{font-size:2.1em;line-height:1}
@@ -263,6 +275,8 @@ function zeigt(teil) { return !(daten && daten.zeigen && daten.zeigen[teil] === 
 // Kurzansicht: fest gewählt oder automatisch, wenn die Kachel klein ist (Symcon gibt der Kachel ihre Größe als Fenster).
 // Maximiert (Pfeile oben rechts) ist die Kachel groß und zeigt wieder alles.
 var KURZ_BREITE = 300, KURZ_HOEHE = 380;
+// Ab dieser Breite (px) große Karte in der Mitte und Verbrauchsteile als Kacheln unten (IPSView-Tablet 1950 × 1140).
+var BREIT_AB = 1400;
 function kurz() {
   var a = daten ? Number(daten.ansicht || 0) : 0;
   if (a === 1) { return false; }
@@ -392,8 +406,22 @@ function raumWaehlen(id) {
 }
 
 // Verbrauchsteil als Zeile (Abschnitte „Verbrauchsteile“ und „Station“).
+function teilStufe(t) { return t.prozent <= TEIL_ROT ? 'rot' : (t.prozent <= TEIL_GELB ? 'gelb' : 'ok'); }
+function teilZusatz(t) {
+  return (t.stunden == null ? '' : ' · ' + (deutsch() ? String(t.stunden).replace('.', ',') : String(t.stunden)) + ' h') + (t.waeschen == null ? '' : ' · ' + T('%s washes', t.waeschen));
+}
 function teilZeile(t, bedienbar) {
-  var k = t.prozent <= TEIL_ROT ? 'rot' : (t.prozent <= TEIL_GELB ? 'gelb' : 'ok');
+  var k = teilStufe(t), aktion = teilAktion(t, bedienbar);
+  return '<div class="teil ' + k + '"><span>' + (k === 'rot' ? sym('triangle-exclamation', '⚠️') + ' ' : '') + esc(t.name) + '</span><span>' + t.prozent + ' %' + teilZusatz(t) + aktion + '</span></div>';
+}
+// Breite Ansicht: ein Teil als Kachel mit Balken (gleiche Ampel und gleiches zweistufiges Zurücksetzen wie die Zeile).
+function teilKachel(t, bedienbar) {
+  var k = teilStufe(t);
+  return '<div class="tk ' + k + '"><div class="tkkopf"><span>' + (k === 'rot' ? sym('triangle-exclamation', '⚠️') + ' ' : '') + esc(t.name) + '</span><span>' + teilAktion(t, bedienbar) + '</span></div>'
+    + '<b>' + t.prozent + ' %</b><div class="balken"><i style="width:' + Math.max(0, Math.min(100, Number(t.prozent) || 0)) + '%;background:var(--' + (k === 'ok' ? 'gruen' : k) + ')"></i></div>'
+    + (teilZusatz(t) ? '<small>' + teilZusatz(t).replace(/^ · /, '') + '</small>' : '') + '</div>';
+}
+function teilAktion(t, bedienbar) {
   // Zurücksetzen nur in zwei Schritten (↺ → „Wirklich?" → Ja), nicht rückgängig zu machen.
   var aktion = '';
   if (bedienbar && t.id) {
@@ -401,7 +429,7 @@ function teilZeile(t, bedienbar) {
       ? ' <button class="mini ja" onclick="rueckfrage=\'\';senden(\'Zuruecksetzen\',\'' + t.id + '\',\'' + T('Reset %s', esc(t.name).replace(/'/g, '')) + '\')">' + T('Yes, reset') + '</button><button class="mini" onclick="rueckfrage=\'\';zeichnen()">' + T('No') + '</button>'
       : ' <button class="mini" title="' + T('Reset after replacing/cleaning') + '" onclick="rueckfrage=\'' + t.id + '\';zeichnen()">' + sym('rotate-left', '↺') + '</button>';
   }
-  return '<div class="teil ' + k + '"><span>' + (k === 'rot' ? sym('triangle-exclamation', '⚠️') + ' ' : '') + esc(t.name) + '</span><span>' + t.prozent + ' %' + (t.stunden == null ? '' : ' · ' + (deutsch() ? String(t.stunden).replace('.', ',') : String(t.stunden)) + ' h') + (t.waeschen == null ? '' : ' · ' + T('%s washes', t.waeschen)) + aktion + '</span></div>';
+  return aktion;
 }
 // Einstellungen: mit Bedienung als Auswahl, sonst als Text (Abschnitte „Einstellungen“ und „Station“).
 function einstellungsZeilen(einst, bedienbar) {
@@ -458,6 +486,7 @@ function zeichnenInnen() {
   var akkuFarbe = d.akku == null ? 'grau' : (d.akku <= 15 ? 'rot' : (d.akku <= 35 ? 'gelb' : 'gruen'));
 
   var symbol = d.klasse === 'maeher' && d.zustand === 1 ? sym('seedling', '🌱') : sym(z[2], z[0]);
+  var breit = window.innerWidth >= BREIT_AB, teileUnten = breit && (d.teile || []).length > 0 && zeigt('teile');
   if (kurz()) { grossKarte = false; document.getElementById('app').innerHTML = kurzZeichnen(d, z, symbol, akkuFarbe, bedienbar); return; }
   // Produktbild des Herstellers mit Zustandsring + Zustandssymbol; ohne Bild
   // (oder wenn es nicht lädt) wie bisher nur das Symbol im Farbkreis.
@@ -491,9 +520,11 @@ function zeichnenInnen() {
   if (k && k.bild) {
     var hoch = 14; // em — sehr hohe Karten nicht über die Kachel hinaus wachsen lassen
     // Groß: so hoch wie die Kachel abzüglich Rand oben (Symcon-Ebene), Kopfzeile und Namen-Knopf.
+    // Handy (< 560 px, alles untereinander): volle Breite, höchstens 60 % der Bildschirmhöhe hoch.
+    // Breit: die Mitte füllen — Höhe der Seite abzüglich Rand, Namen-Knopf, Teile-Kacheln und Fußzeile, mindestens 14 em.
     var breite = grossKarte
       ? 'calc((100vh - 56px - ' + (gewaehlt.length && bedienbar ? 13 : 8) + 'em) * ' + Number(k.format || 1).toFixed(3) + ')'
-      : (hoch * (k.format || 1)).toFixed(1) + 'em';
+      : (window.innerWidth < 560 ? 'calc(60vh * ' + Number(k.format || 1).toFixed(3) + ')' : breit ? 'calc(max(' + hoch + 'em, 100vh - 56px - ' + (teileUnten ? 15 : 6) + 'em) * ' + Number(k.format || 1).toFixed(3) + ')' : (hoch * (k.format || 1)).toFixed(1) + 'em');
     kt = '<div class="karte"><div class="flaeche" style="width:min(100%,' + breite + ')"><img src="' + esc(k.bild) + '" alt="' + T('Map') + '"'
       + ' class="zoom" title="' + T(grossKarte ? 'Shrink map' : 'Enlarge map') + '" onclick="karteGross(' + (grossKarte ? 'false' : 'true') + ')">';
     (namenZeigen() ? (k.marken || []) : []).forEach(function (m) {
@@ -549,7 +580,11 @@ function zeichnenInnen() {
     r += '<div class="block"><p class="abschnitt">' + T('Overview') + '</p><div class="info">' + d.info.map(function (t) { return '<span>' + textSym(t) + '</span>'; }).join('') + '</div></div>';
   }
   var teile = (d.teile || []).slice().sort(function (a, b) { return a.prozent - b.prozent; });
-  if (teile.length && zeigt('teile')) {
+  var u = '';
+  if (teileUnten) {
+    // Breit (Tablet): alle Teile als Kacheln über die ganze Breite, nichts eingeklappt.
+    u = '<div class="unten"><p class="abschnitt">' + T('Consumables') + '</p><div class="teilkacheln">' + teile.map(function (t) { return teilKachel(t, bedienbar); }).join('') + '</div></div>';
+  } else if (teile.length && zeigt('teile')) {
     var kritisch = teile.filter(function (t) { return t.prozent <= TEIL_GELB; });
     // Bis zu 4 Teile (z. B. Mäher) passen immer — dann nichts einklappen.
     var offen = alleTeile || d.teileOffen || teile.length <= 4;
@@ -590,7 +625,7 @@ function zeichnenInnen() {
   }
   grossKarte = false;   // Karte verschwunden (z. B. Gerät ohne Karte) → normale Ansicht
   document.getElementById('app').innerHTML = umfrageHtml(false) + '<div class="layout' + (kt ? ' mitkarte' : '') + '"><div class="links">' + l + '</div>'
-    + (kt ? '<div class="kartenfeld">' + kt + '</div>' : '') + '<div class="rechts">' + r + '</div></div>' + f;
+    + (kt ? '<div class="kartenfeld">' + kt + '</div>' : '') + '<div class="rechts">' + r + '</div></div>' + u + f;
 }
 
 // Farbschema der Visualisierung: Symcons html-sdk.js (/usr/share/symcon/tile, in jede Kachel
