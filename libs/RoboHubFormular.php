@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.69.4' => [
+            '• Fix: the bars of the consumable cards now really line up – also when hours and the reset button wrap onto two lines on a tablet.',
+        ],
         '0.69.3' => [
             '• Improved: the bars of the consumable cards now line up regardless of name length, and the enlarged map fills the available height (measured instead of estimated).',
         ],

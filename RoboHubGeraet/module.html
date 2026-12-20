@@ -32,9 +32,9 @@ body.eigen{background:var(--seite);padding-top:14px}
 .unten{margin-top:1.4em}.kartenfeld .unten{margin-top:1em}
 .teilkacheln{display:flex;flex-wrap:wrap;gap:.7em}.teilkacheln .tk{flex:1 1 10em;max-width:18em}
 .tk{border-radius:.8em;background:var(--fl);padding:.65em .85em;display:flex;flex-direction:column;gap:.35em;font-size:.92em}
-.tk .tkname{flex:1 0 auto;min-width:0;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
+.tk .tkname{min-width:0;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
 .tk b{white-space:nowrap}
-.tk .tkfuss{display:flex;justify-content:space-between;align-items:center;gap:.3em;flex-wrap:wrap;min-height:1.7em}
+.tk .tkfuss{display:flex;justify-content:space-between;align-items:center;gap:.3em;flex-wrap:wrap;min-height:1.7em;margin-top:auto}
 .kartenfeld .teilkacheln{display:grid;grid-template-columns:repeat(var(--n,7),minmax(0,1fr))}.kartenfeld .teilkacheln .tk{max-width:none;padding:.55em .7em}.kartenfeld .tk .tkname{font-size:.88em;line-height:1.25}
 .tk .balken{flex:none;width:100%}
 .tk b{font-size:1.35em;font-weight:600}.tk small{color:var(--fg2);font-size:.85em}
@@ -635,11 +635,21 @@ function zeichnenInnen() {
   document.getElementById('app').innerHTML = umfrageHtml(false) + '<div class="layout' + (kt ? ' mitkarte' : '') + '"><div class="links">' + l + '</div>'
     + (kt ? '<div class="kartenfeld">' + kt + (breit ? u : '') + '</div>' : '') + '<div class="rechts">' + r + (breit && kt ? f : '') + '</div></div>'
     + (breit && kt ? '' : u + f);
+  teilNamenAngleichen();
   if (breit && kt) { breitEinpassen(Number(k.format || 1)); } else { breitKarteH = 0; }
 }
 
 // Breitansicht: Karte so hoch machen, dass die Mitte (Karte + Teile-Kacheln) genau bis zum unteren Rand reicht.
 // Gemessen statt geschätzt, weil WebViews (z. B. IPSView auf dem Tablet) mit eigener Schriftgröße/Skalierung rechnen.
+// Teile-Kacheln: alle Namensfelder so hoch wie der längste Name (gemessen) → Prozent und Balken stehen auf einer Höhe,
+// auch wenn darunter Stunden und Zurücksetzen-Knopf je nach Schriftbreite ein- oder zweizeilig sind (Tablet 20.12.).
+function teilNamenAngleichen() {
+  var namen = Array.prototype.slice.call(document.querySelectorAll('.teilkacheln .tkname'));
+  namen.forEach(function (n) { n.style.minHeight = ''; });
+  var hoechste = namen.reduce(function (m, n) { return Math.max(m, n.getBoundingClientRect().height); }, 0);
+  namen.forEach(function (n) { n.style.minHeight = hoechste + 'px'; });
+}
+
 function breitEinpassen(format) { breitKarteH = einpassen(format, '.kartenfeld', breitKarteH); }
 
 // Kartenhöhe so wählen, dass der Bereich `feld` (Mitte der Breitansicht bzw. die große Karte) genau am unteren Rand endet.

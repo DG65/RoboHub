@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.69.4 (20.12.2026)
+
+- **Teile-Balken wirklich bündig** (Dietmar, Tablet-Foto nach 0.69.3): Auf dem Tablet ist die Schrift breiter, „146 h“ und der
+  Zurücksetzen-Knopf brachen bei manchen Kacheln zweizeilig um; weil 0.69.3 von unten ausrichtete, rutschten dort Prozent und
+  Balken nach oben. Jetzt Ausrichtung von oben: `teilNamenAngleichen()` misst nach dem Zeichnen den höchsten Teilenamen und gibt
+  allen Namensfeldern diese Mindesthöhe; die Fußzeile sitzt unten (`margin-top:auto`). Geprüft auch mit erzwungenem Umbruch:
+  alle Balken y = 1063. Prüfstand + Gegenprobe.
+
 ## 0.69.3 (20.12.2026)
 
 - **Teile-Kacheln bündig, große Karte eingepasst** (Dietmar, Tablet-Fotos nach 0.69.2): Namen mit 1–3 Zeilen schoben Prozent und

@@ -2228,7 +2228,8 @@ check('Breitansicht: Bedienung links, Teile unter der Karte, Kartenhöhe gemesse
     && strpos($kurzHtml, "--n:' + Math.ceil(teile.length / Math.ceil(teile.length / 7))") !== false);
 // Dietmar 20.12.2026 (Tablet-Fotos): Balken der Teile-Kacheln auf einer Höhe (Name füllt oben), große Karte gemessen eingepasst.
 check('Teile-Kacheln bündig, große Karte gemessen eingepasst',
-    strpos($kurzHtml, '.tk .tkname{flex:1 0 auto;') !== false && strpos($kurzHtml, '.tk b{white-space:nowrap}') !== false
+    strpos($kurzHtml, 'min-height:1.7em;margin-top:auto}') !== false && strpos($kurzHtml, '.tk b{white-space:nowrap}') !== false
+    && strpos($kurzHtml, "  teilNamenAngleichen();\n") !== false && strpos($kurzHtml, "n.style.minHeight = hoechste + 'px';") !== false
     && strpos($kurzHtml, "grossKarteH = einpassen(Number(k.format || 1), '.gross', grossKarteH);") !== false
     && strpos($kurzHtml, "(grossKarteH ? Math.floor(grossKarteH * (k.format || 1)) + 'px'") !== false);
 // Forum alsk1 144636/134: Roboterposition als Variablen (Meter ab der oberen linken Bildecke, Blickrichtung).
