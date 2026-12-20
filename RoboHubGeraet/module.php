@@ -1826,7 +1826,7 @@ class RoboHubGeraet extends IPSModule
         'KachelRaeume' => 'raeume', 'KachelStation' => 'station', 'KachelProgramme' => 'programme', 'KachelZeitplaene' => 'zeitplaene',
         'KachelUebersicht' => 'uebersicht', 'KachelTeile' => 'teile', 'KachelDetails' => 'details', 'KachelHindernisse' => 'hindernisse',
     ];
-    private const KACHEL_TEXTE = ['language code: en', 'charging', 'full', 'Currently not reachable', 'Display only — control not enabled for this page', 'Map', 'Station', 'Live · %s', 'Mow zone', 'Clean room', 'Mode as set', 'Suction level as set', 'Mowing %s', 'Cleaning %s', 'Mow %s', 'Clean %s', 'Schedules', 'Schedule off', 'Schedule on', 'on', 'off', 'Overview', 'Consumables', 'Reset %s', 'Yes, reset', 'No', 'Reset after replacing/cleaning', '%s more OK', 'All %s OK', 'less', 'As of %s', '%s sent …', 'sent', 'rejected', 'No connection to Symcon', 'Start', 'Pause', 'Locate', 'Room names in the map', 'Hide names', 'Show names', 'Enlarge map', 'Shrink map', 'Close', 'Settings', 'Details', 'Routines', 'Routine %s', 'Empty dustbin', 'Wash mop', 'Dry mop', 'Stop station task', 'Clear station error', '%s left',
+    private const KACHEL_TEXTE = ['language code: en', 'charging', 'full', 'Currently not reachable', 'Display only. To control: in the robot instance under “Tile and IPSView” allow control and use the address with key', 'Map', 'Station', 'Live · %s', 'Mow zone', 'Clean room', 'Mode as set', 'Suction level as set', 'Mowing %s', 'Cleaning %s', 'Mow %s', 'Clean %s', 'Schedules', 'Schedule off', 'Schedule on', 'on', 'off', 'Overview', 'Consumables', 'Reset %s', 'Yes, reset', 'No', 'Reset after replacing/cleaning', '%s more OK', 'All %s OK', 'less', 'As of %s', '%s sent …', 'sent', 'rejected', 'No connection to Symcon', 'Start', 'Pause', 'Locate', 'Room names in the map', 'Hide names', 'Show names', 'Enlarge map', 'Shrink map', 'Close', 'Settings', 'Details', 'Routines', 'Routine %s', 'Empty dustbin', 'Wash mop', 'Dry mop', 'Stop station task', 'Clear station error', '%s left',
         'Survey: what should the tile look like?', 'Larger change planned — please take part', 'Hide', 'Survey', '%s washes', 'Camera', 'Recently detected', 'Loading photo …', 'Photo not available in full size'];
     /** „Lädt" mit vollem Akku gilt als „In der Station" (voll). */
     private static function zustandBeiVollemAkku(int $zustand, ?int $akku): int
@@ -1883,7 +1883,7 @@ class RoboHubGeraet extends IPSModule
     public function NeuerWebSchluessel(): string
     {
         $this->WriteAttributeString('WebSchluessel', bin2hex(random_bytes(12)));
-        $this->UpdateFormField('WebAdresseBedienung', 'caption', $this->webAdresseZeile());
+        $this->ReloadForm();
         return RoboHubText::t('🔑 New key created. The previous control address stops working immediately — enter the new address in IPSView.');
     }
     protected function robohubModulePrefix(): string

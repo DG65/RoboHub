@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.69.1' => [
+            '• Form: the addresses of the standalone page (IPSView) now appear in text fields with the full address (http://<IP>:3777/…), so they can be selected and copied; a new key updates the field right away. The page itself now says where control is switched on.',
+        ],
         '0.69.0' => [
             '• New: tile and standalone page (IPSView) adapt to the width: from 1400 px the map fills the middle and all consumables appear as cards with a bar across the full width; on a phone everything is stacked and the map uses the full width. One page for tablet and phone, the addresses stay the same.',
         ],

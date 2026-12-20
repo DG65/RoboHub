@@ -2,6 +2,15 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.69.1 (20.12.2026)
+
+- **Hook-Adressen zum Kopieren** (Dietmar 20.12.): Symcon-Formulare haben kein Kopier-Element (Doku geprüft: Label/
+  ValidationTextBox/Button/PopupAlert), ein Label lässt sich nicht markieren. Deshalb jetzt zwei Textfelder ohne `name` (keine
+  Eigenschaft, nichts wird gespeichert) mit voller Adresse `http://<IP>:3777/hook/robohub<ID>[?key=…]`. IP geraten über
+  `Sys_GetNetworkInfo()`: private IPv4 ohne Docker-/VM-Brücken mit dem meisten Verkehr, sonst Platzhalter `<Symcon-IP>`.
+  `ROBO_NeuerWebSchluessel` lädt das Formular neu (`ReloadForm`) statt eine Label-Beschriftung zu ändern.
+- Hinweis auf der Seite ohne Freigabe sagt jetzt, wo die Bedienung eingeschaltet wird.
+
 ## 0.69.0 (20.12.2026)
 
 - **Breitansicht für Tablet, Handy untereinander** (Dietmars IPSView-Tablet, WebView 1950 × 1140, über die IPSView-Sitzung 20.12.):

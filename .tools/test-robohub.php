@@ -158,6 +158,8 @@ class IPSModule
     public function SendDebug(string $a, string $b, int $c): void { $this->debug[] = "$a: $b"; }
     public function LogMessage(string $m, int $t): void { $GLOBALS['LOG'][] = $m; $GLOBALS['LOGSTUFE'][] = $t; }
     public function UpdateFormField(string $n, string $p, $v): void { $this->fields[] = [$n, $p, $v]; }
+    public $formNeu = 0;
+    public function ReloadForm(): void { $this->formNeu++; }
     public function Translate(string $t): string { return robohubUebersetze($t); }
     public $elternMeldung = null;           // null = normal; false = HasActiveParent() meldet fälschlich „nein" (Live-Befund)
     public function HasActiveParent(): bool { return $this->elternMeldung ?? ($this->parent !== null); }
@@ -1201,6 +1203,15 @@ check('neuer Schlüssel: alter wird ungültig', $geraet->ReadAttributeString('We
 $form = konsole($geraet->GetConfigurationForm());
 $formKlar = json_encode(json_decode($form, true), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 check('Formular: Panel „Kachel und IPSView" mit Hook-Adresse', strpos($formKlar, 'Kachel und IPSView') !== false && strpos($formKlar, '/hook/robohub2000') !== false);
+// Dietmar 20.12.2026: Adressen zum Kopieren als Textfeld (Label lässt sich nicht markieren), mit vollem http://…:3777,
+// die Bedien-Adresse mit dem AKTUELLEN Schlüssel; neuer Schlüssel lädt das Formular neu.
+$felder = [];
+$sucheFelder = function ($e) use (&$sucheFelder, &$felder) { if (is_array($e)) { if (($e['type'] ?? '') === 'ValidationTextBox' && !isset($e['name'])) { $felder[] = (string)($e['value'] ?? ''); } foreach ($e as $k) { $sucheFelder($k); } } };
+$sucheFelder(json_decode($form, true));
+check('Formular: Hook-Adressen als kopierbare Textfelder, Bedien-Adresse mit aktuellem Schlüssel, Formular nach neuem Schlüssel neu geladen',
+    in_array('http://<Symcon-IP>:3777/hook/robohub2000', $felder, true)
+    && in_array('http://<Symcon-IP>:3777/hook/robohub2000?key=' . $geraet->ReadAttributeString('WebSchluessel'), $felder, true)
+    && $geraet->formNeu === 1, json_encode($felder));
 $jd = json_decode(hook($geraet, ['json' => '1', 'key' => $geraet->ReadAttributeString('WebSchluessel')]), true);
 check('Datenabfrage mit Schlüssel + Freigabe enthält Schlüssel', $jd['key'] === $geraet->ReadAttributeString('WebSchluessel'));
 $geraet->props['WebBedienung'] = false;

@@ -85,9 +85,11 @@ trait RoboHubGeraetPanels
                 ['type' => 'CheckBox', 'name' => 'PositionVariablen', 'caption' => 'Provide the robot position as variables'],
                 ['type' => 'Label', 'name' => 'PositionVariablenHint', 'caption' => 'Creates "Position X" and "Position Y" in metres from the top left corner of the map image (the same corner as in the media object "Map"; × 80 = its pixel) and "Heading" (0° = right, counter-clockwise). While working they follow the robot — e.g. to move an icon across your own floor plan in IPSView.'],
                 ['type' => 'Label', 'caption' => RoboHubText::t('IPSView or browser: create a WebView element in IPSView and enter http://<Symcon-IP>:3777%s as the address. The page refreshes itself every 15 seconds.', $this->hookPfad())],
-                ['type' => 'Label', 'caption' => RoboHubText::t('👁 Display only: %s', $this->hookPfad())],
+                // Textfelder statt Label: Symcon-Formulare haben keinen Kopierknopf, aus einem Textfeld lässt sich die
+                // Adresse aber markieren und kopieren (Dietmar 20.12.2026). Ohne name → keine Eigenschaft, wird nicht gespeichert.
+                ['type' => 'ValidationTextBox', 'caption' => '👁 Address for display only (select and copy)', 'value' => $this->webAdresse(false), 'width' => '700px'],
                 ['type' => 'CheckBox', 'name' => 'WebBedienung', 'caption' => 'Allow control via the standalone page (only with key in the address)'],
-                ['type' => 'Label', 'name' => 'WebAdresseBedienung', 'caption' => $this->webAdresseZeile()],
+                ['type' => 'ValidationTextBox', 'caption' => '🔑 Address with control (select and copy; works once the option above is applied)', 'value' => $this->webAdresse(true), 'width' => '700px'],
                 ['type' => 'Button', 'caption' => '🔑 Create new key', 'onClick' => 'echo ROBO_NeuerWebSchluessel($id);'],
                 ['type' => 'Label', 'caption' => '⚠️ The standalone page can be reached without Symcon sign-in. Anyone who knows the address with key can start the robot — do not share the address. Alternatively bind the variables "Command" and "Clean room" directly as switches in IPSView; then the IPSView sign-in applies.'],
             ],

@@ -377,8 +377,26 @@ trait RoboHubGeraetKachel
         IPS_ApplyChanges($ids[0]);
     }
 
-    private function webAdresseZeile(): string
+    /**
+     * Volle Adresse der eigenständigen Seite zum Kopieren. Die IP ist geraten: private IPv4 (ohne Docker-/VM-Brücken,
+     * 172.16–31, 127.x) mit dem meisten Verkehr; ohne Treffer bleibt der Platzhalter <Symcon-IP>.
+     */
+    private function webAdresse(bool $mitSchluessel): string
     {
-        return RoboHubText::t('🔑 With control: %s?key=%s', $this->hookPfad(), $this->ReadAttributeString('WebSchluessel'));
+        $ip = '<Symcon-IP>';
+        $best = -1;
+        foreach (function_exists('Sys_GetNetworkInfo') ? (array)@Sys_GetNetworkInfo() : [] as $nic) {
+            $a = (string)($nic['IP'] ?? '');
+            $name = (string)($nic['Description'] ?? '');
+            if (!preg_match('/^(192\.168\.|10\.)\d+\.\d+(\.\d+)?$/', $a) || preg_match('/^(docker|br-|virbr|veth)/', $name)) {
+                continue;
+            }
+            $verkehr = (int)($nic['InTotal'] ?? 0) + (int)($nic['OutTotal'] ?? 0);
+            if ($verkehr > $best) {
+                $best = $verkehr;
+                $ip = $a;
+            }
+        }
+        return 'http://' . $ip . ':3777' . $this->hookPfad() . ($mitSchluessel ? '?key=' . $this->ReadAttributeString('WebSchluessel') : '');
     }
 }
