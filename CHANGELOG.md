@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.69.3 (20.12.2026)
+
+- **Teile-Kacheln bündig, große Karte eingepasst** (Dietmar, Tablet-Fotos nach 0.69.2): Namen mit 1–3 Zeilen schoben Prozent und
+  Balken unterschiedlich weit nach unten, „100 %“ brach um. Jetzt füllt der Name den Platz oben (`flex:1 0 auto`), Prozent/Balken/
+  Stunden stehen unten bündig, Prozent ohne Umbruch. Die vergrößerte Karte wird wie die Breitansicht gemessen eingepasst
+  (`einpassen(format, '.gross', grossKarteH)`), vorher blieb unten Platz frei. Geprüft 1950 × 1140: alle Balken y = 1063,
+  große Karte reicht bis 13 px über den Rand. Prüfstand + Gegenprobe.
+
 ## 0.69.2 (20.12.2026)
 
 - **Breitansicht mit Bedienung neu aufgeteilt** (live auf Privat nach dem Update; Dietmar „Das geht auch besser!“ mit Tablet-Fotos,

@@ -32,7 +32,8 @@ body.eigen{background:var(--seite);padding-top:14px}
 .unten{margin-top:1.4em}.kartenfeld .unten{margin-top:1em}
 .teilkacheln{display:flex;flex-wrap:wrap;gap:.7em}.teilkacheln .tk{flex:1 1 10em;max-width:18em}
 .tk{border-radius:.8em;background:var(--fl);padding:.65em .85em;display:flex;flex-direction:column;gap:.35em;font-size:.92em}
-.tk .tkname{min-width:0;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
+.tk .tkname{flex:1 0 auto;min-width:0;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
+.tk b{white-space:nowrap}
 .tk .tkfuss{display:flex;justify-content:space-between;align-items:center;gap:.3em;flex-wrap:wrap;min-height:1.7em}
 .kartenfeld .teilkacheln{display:grid;grid-template-columns:repeat(var(--n,7),minmax(0,1fr))}.kartenfeld .teilkacheln .tk{max-width:none;padding:.55em .7em}.kartenfeld .tk .tkname{font-size:.88em;line-height:1.25}
 .tk .balken{flex:none;width:100%}
@@ -278,7 +279,7 @@ function zeigt(teil) { return !(daten && daten.zeigen && daten.zeigen[teil] === 
 var KURZ_BREITE = 300, KURZ_HOEHE = 380;
 // Ab dieser Breite (px) große Karte in der Mitte und Verbrauchsteile als Kacheln unten (IPSView-Tablet 1950 × 1140).
 var BREIT_AB = 1400;
-var breitKarteH = 0;   // zuletzt eingepasste Kartenhöhe (px) in der Breitansicht — kein Springen bei jedem Neuzeichnen
+var breitKarteH = 0, grossKarteH = 0;   // zuletzt eingepasste Kartenhöhe (px) in der Breitansicht — kein Springen bei jedem Neuzeichnen
 function kurz() {
   var a = daten ? Number(daten.ansicht || 0) : 0;
   if (a === 1) { return false; }
@@ -526,7 +527,7 @@ function zeichnenInnen() {
     // Handy (< 560 px, alles untereinander): volle Breite, höchstens 60 % der Bildschirmhöhe hoch.
     // Breit: die Mitte füllen — Höhe der Seite abzüglich Rand, Namen-Knopf, Teile-Kacheln und Fußzeile, mindestens 14 em.
     var breite = grossKarte
-      ? 'calc((100vh - 56px - ' + (gewaehlt.length && bedienbar ? 13 : 8) + 'em) * ' + Number(k.format || 1).toFixed(3) + ')'
+      ? (grossKarteH ? Math.floor(grossKarteH * (k.format || 1)) + 'px' : 'calc((100vh - 56px - ' + (gewaehlt.length && bedienbar ? 13 : 8) + 'em) * ' + Number(k.format || 1).toFixed(3) + ')')
       : (window.innerWidth < 560 ? 'calc(60vh * ' + Number(k.format || 1).toFixed(3) + ')' : breit ? (breitKarteH ? Math.floor(breitKarteH * (k.format || 1)) + 'px' : 'calc(max(' + hoch + 'em, 100vh - 56px - ' + ((teileUnten ? 15 : 6) + (umfrageHtml(false) ? 4 : 0)) + 'em) * ' + Number(k.format || 1).toFixed(3) + ')') : (hoch * (k.format || 1)).toFixed(1) + 'em');
     kt = '<div class="karte"><div class="flaeche" style="width:min(100%,' + breite + ')"><img src="' + esc(k.bild) + '" alt="' + T('Map') + '" style="aspect-ratio:' + Number(k.format || 1).toFixed(4) + '"'
       + ' class="zoom" title="' + T(grossKarte ? 'Shrink map' : 'Enlarge map') + '" onclick="karteGross(' + (grossKarte ? 'false' : 'true') + ')">';
@@ -626,6 +627,8 @@ function zeichnenInnen() {
       // Räume in der großen Karte gewählt → gleich hier starten, ohne erst zu schließen.
       + (startTeil ? '<div class="grossstart">' + startTeil + '</div>' : '')
       + '<div class="meldung">' + textSym(rueck) + '</div></div>';
+    // Große Karte: Höhe gemessen statt geschätzt (Tablet-WebView 20.12.: geschätzte Höhe ließ unten Platz frei).
+    grossKarteH = einpassen(Number(k.format || 1), '.gross', grossKarteH);
     return;
   }
   grossKarte = false;   // Karte verschwunden (z. B. Gerät ohne Karte) → normale Ansicht
@@ -637,16 +640,20 @@ function zeichnenInnen() {
 
 // Breitansicht: Karte so hoch machen, dass die Mitte (Karte + Teile-Kacheln) genau bis zum unteren Rand reicht.
 // Gemessen statt geschätzt, weil WebViews (z. B. IPSView auf dem Tablet) mit eigener Schriftgröße/Skalierung rechnen.
-function breitEinpassen(format) {
-  var fl = document.querySelector('.kartenfeld .flaeche'), mitte = document.querySelector('.kartenfeld');
-  if (!fl || !mitte) { return; }
+function breitEinpassen(format) { breitKarteH = einpassen(format, '.kartenfeld', breitKarteH); }
+
+// Kartenhöhe so wählen, dass der Bereich `feld` (Mitte der Breitansicht bzw. die große Karte) genau am unteren Rand endet.
+// Liefert die neue Höhe; `alt` = zuletzt gesetzte, unter 2 px Unterschied bleibt alles stehen (kein Springen).
+function einpassen(format, feld, alt) {
+  var fl = document.querySelector(feld + ' .flaeche'), bereich = document.querySelector(feld);
+  if (!fl || !bereich) { return alt; }
   var rand = parseFloat(getComputedStyle(document.body).paddingBottom) || 16;
-  var frei = window.innerHeight - (mitte.getBoundingClientRect().bottom + window.scrollY) - rand;
+  var frei = window.innerHeight - (bereich.getBoundingClientRect().bottom + window.scrollY) - rand;
   var em = parseFloat(getComputedStyle(document.body).fontSize) || 16;
   var h = Math.max(14 * em, fl.getBoundingClientRect().height + frei);
-  if (Math.abs(h - breitKarteH) < 2 && breitKarteH) { return; }
-  breitKarteH = h;
+  if (Math.abs(h - alt) < 2 && alt) { return alt; }
   fl.style.width = 'min(100%,' + Math.floor(h * format) + 'px)';
+  return h;
 }
 
 // Farbschema der Visualisierung: Symcons html-sdk.js (/usr/share/symcon/tile, in jede Kachel

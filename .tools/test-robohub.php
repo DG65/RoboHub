@@ -2226,6 +2226,11 @@ check('Breitansicht: Bedienung links, Teile unter der Karte, Kartenhöhe gemesse
     && strpos($kurzHtml, 'if (breit && kt) { breitEinpassen(Number(k.format || 1)); } else { breitKarteH = 0; }') !== false
     && strpos($kurzHtml, "style=\"aspect-ratio:' + Number(k.format || 1).toFixed(4)") !== false
     && strpos($kurzHtml, "--n:' + Math.ceil(teile.length / Math.ceil(teile.length / 7))") !== false);
+// Dietmar 20.12.2026 (Tablet-Fotos): Balken der Teile-Kacheln auf einer Höhe (Name füllt oben), große Karte gemessen eingepasst.
+check('Teile-Kacheln bündig, große Karte gemessen eingepasst',
+    strpos($kurzHtml, '.tk .tkname{flex:1 0 auto;') !== false && strpos($kurzHtml, '.tk b{white-space:nowrap}') !== false
+    && strpos($kurzHtml, "grossKarteH = einpassen(Number(k.format || 1), '.gross', grossKarteH);") !== false
+    && strpos($kurzHtml, "(grossKarteH ? Math.floor(grossKarteH * (k.format || 1)) + 'px'") !== false);
 // Forum alsk1 144636/134: Roboterposition als Variablen (Meter ab der oberen linken Bildecke, Blickrichtung).
 $kAlt = $geraet->ReadAttributeString('Karte');
 $geraet->WriteAttributeString('Karte', json_encode(['bild' => 'x', 'roboter' => ['x' => 25.0, 'y' => 50.0, 'winkel' => -90],
