@@ -29,11 +29,12 @@ body.eigen{background:var(--seite);padding-top:14px}
 /* Sehr breit (Tablet-WebView 1950 px, IPSView 20.12.2026): Karte bekommt die Mitte, Verbrauchsteile als Kacheln über die ganze Breite
    (JS-Schwelle BREIT_AB). Schmal (Handy) bleibt alles untereinander — eine Seite für beide. */
 @media (min-width:1400px){.layout.mitkarte{grid-template-columns:minmax(0,.85fr) minmax(0,2fr) minmax(0,1fr)}}
-.unten{margin-top:1.4em}
-.teilkacheln{display:grid;grid-template-columns:repeat(auto-fill,minmax(10em,1fr));gap:.7em}
+.unten{margin-top:1.4em}.kartenfeld .unten{margin-top:1em}
+.teilkacheln{display:flex;flex-wrap:wrap;gap:.7em}.teilkacheln .tk{flex:1 1 10em;max-width:18em}
 .tk{border-radius:.8em;background:var(--fl);padding:.65em .85em;display:flex;flex-direction:column;gap:.35em;font-size:.92em}
-.tk .tkkopf{display:flex;justify-content:space-between;align-items:center;gap:.4em}
-.tk .tkkopf span:first-child{min-width:0;overflow-wrap:anywhere}
+.tk .tkname{min-width:0;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
+.tk .tkfuss{display:flex;justify-content:space-between;align-items:center;gap:.3em;flex-wrap:wrap;min-height:1.7em}
+.kartenfeld .teilkacheln{display:grid;grid-template-columns:repeat(var(--n,7),minmax(0,1fr))}.kartenfeld .teilkacheln .tk{max-width:none;padding:.55em .7em}.kartenfeld .tk .tkname{font-size:.88em;line-height:1.25}
 .tk .balken{flex:none;width:100%}
 .tk b{font-size:1.35em;font-weight:600}.tk small{color:var(--fg2);font-size:.85em}
 .tk.rot{background:var(--rotbg);color:var(--rot)}.tk.gelb{background:var(--gelbbg);color:var(--gelb)}
@@ -277,6 +278,7 @@ function zeigt(teil) { return !(daten && daten.zeigen && daten.zeigen[teil] === 
 var KURZ_BREITE = 300, KURZ_HOEHE = 380;
 // Ab dieser Breite (px) große Karte in der Mitte und Verbrauchsteile als Kacheln unten (IPSView-Tablet 1950 × 1140).
 var BREIT_AB = 1400;
+var breitKarteH = 0;   // zuletzt eingepasste Kartenhöhe (px) in der Breitansicht — kein Springen bei jedem Neuzeichnen
 function kurz() {
   var a = daten ? Number(daten.ansicht || 0) : 0;
   if (a === 1) { return false; }
@@ -417,9 +419,10 @@ function teilZeile(t, bedienbar) {
 // Breite Ansicht: ein Teil als Kachel mit Balken (gleiche Ampel und gleiches zweistufiges Zurücksetzen wie die Zeile).
 function teilKachel(t, bedienbar) {
   var k = teilStufe(t);
-  return '<div class="tk ' + k + '"><div class="tkkopf"><span>' + (k === 'rot' ? sym('triangle-exclamation', '⚠️') + ' ' : '') + esc(t.name) + '</span><span>' + teilAktion(t, bedienbar) + '</span></div>'
+  // Name über die volle Kachelbreite, Zurücksetzen unten neben Stunden/Wäschen — so passen sieben Kacheln in eine Reihe unter der Karte.
+  return '<div class="tk ' + k + '"><div class="tkname">' + (k === 'rot' ? sym('triangle-exclamation', '⚠️') + ' ' : '') + esc(t.name) + '</div>'
     + '<b>' + t.prozent + ' %</b><div class="balken"><i style="width:' + Math.max(0, Math.min(100, Number(t.prozent) || 0)) + '%;background:var(--' + (k === 'ok' ? 'gruen' : k) + ')"></i></div>'
-    + (teilZusatz(t) ? '<small>' + teilZusatz(t).replace(/^ · /, '') + '</small>' : '') + '</div>';
+    + '<div class="tkfuss"><small>' + (teilZusatz(t) ? teilZusatz(t).replace(/^ · /, '') : '') + '</small><span>' + teilAktion(t, bedienbar) + '</span></div></div>';
 }
 function teilAktion(t, bedienbar) {
   // Zurücksetzen nur in zwei Schritten (↺ → „Wirklich?" → Ja), nicht rückgängig zu machen.
@@ -524,8 +527,8 @@ function zeichnenInnen() {
     // Breit: die Mitte füllen — Höhe der Seite abzüglich Rand, Namen-Knopf, Teile-Kacheln und Fußzeile, mindestens 14 em.
     var breite = grossKarte
       ? 'calc((100vh - 56px - ' + (gewaehlt.length && bedienbar ? 13 : 8) + 'em) * ' + Number(k.format || 1).toFixed(3) + ')'
-      : (window.innerWidth < 560 ? 'calc(60vh * ' + Number(k.format || 1).toFixed(3) + ')' : breit ? 'calc(max(' + hoch + 'em, 100vh - 56px - ' + (teileUnten ? 15 : 6) + 'em) * ' + Number(k.format || 1).toFixed(3) + ')' : (hoch * (k.format || 1)).toFixed(1) + 'em');
-    kt = '<div class="karte"><div class="flaeche" style="width:min(100%,' + breite + ')"><img src="' + esc(k.bild) + '" alt="' + T('Map') + '"'
+      : (window.innerWidth < 560 ? 'calc(60vh * ' + Number(k.format || 1).toFixed(3) + ')' : breit ? (breitKarteH ? Math.floor(breitKarteH * (k.format || 1)) + 'px' : 'calc(max(' + hoch + 'em, 100vh - 56px - ' + ((teileUnten ? 15 : 6) + (umfrageHtml(false) ? 4 : 0)) + 'em) * ' + Number(k.format || 1).toFixed(3) + ')') : (hoch * (k.format || 1)).toFixed(1) + 'em');
+    kt = '<div class="karte"><div class="flaeche" style="width:min(100%,' + breite + ')"><img src="' + esc(k.bild) + '" alt="' + T('Map') + '" style="aspect-ratio:' + Number(k.format || 1).toFixed(4) + '"'
       + ' class="zoom" title="' + T(grossKarte ? 'Shrink map' : 'Enlarge map') + '" onclick="karteGross(' + (grossKarte ? 'false' : 'true') + ')">';
     (namenZeigen() ? (k.marken || []) : []).forEach(function (m) {
       var an = gewaehlt.indexOf(m.id) >= 0 ? ' an' : (laeuft(m.id) ? ' laeuft' : '');
@@ -550,7 +553,10 @@ function zeichnenInnen() {
     kt += '</div>';
   }
 
-  var rb = raeumeBlock(d, bedienbar, false), r = rb.html, startTeil = rb.start;
+  // Breit (Tablet, Vorschlag IPSView-Sitzung 20.12.): links alles zum Bedienen (Zustand, Knöpfe, Räume, Einstellungen),
+  // Mitte Karte + Teile-Kacheln, rechts Station, Zeitpläne, Hindernisfotos, Überblick, Details.
+  var rb = raeumeBlock(d, bedienbar, false), r = breit ? '' : rb.html, startTeil = rb.start;
+  if (breit) { l += rb.html; }
   r += stationBlock(d, bedienbar);
   if (bedienbar && (d.programme || []).length && zeigt('programme')) {
     // App-Programme (Roborock-Routinen): Ein Druck startet, was in der App hinterlegt ist.
@@ -571,9 +577,8 @@ function zeichnenInnen() {
   var einst = d.einstellungen || [];
   if (einst.length) {
     // Schaltbare Einstellungen (Forum hbraun 144636/121): mit Bedienung als Auswahl, sonst als Text.
-    r += '<div class="block"><p class="abschnitt">' + T('Settings') + '</p>';
-    r += einstellungsZeilen(einst, bedienbar);
-    r += '</div>';
+    var eb = '<div class="block"><p class="abschnitt">' + T('Settings') + '</p>' + einstellungsZeilen(einst, bedienbar) + '</div>';
+    if (breit) { l += eb; } else { r += eb; }
   }
   r += hindernisBlock(d);
   if ((d.info || []).length && zeigt('uebersicht')) {
@@ -583,7 +588,7 @@ function zeichnenInnen() {
   var u = '';
   if (teileUnten) {
     // Breit (Tablet): alle Teile als Kacheln über die ganze Breite, nichts eingeklappt.
-    u = '<div class="unten"><p class="abschnitt">' + T('Consumables') + '</p><div class="teilkacheln">' + teile.map(function (t) { return teilKachel(t, bedienbar); }).join('') + '</div></div>';
+    u = '<div class="unten"><p class="abschnitt">' + T('Consumables') + '</p><div class="teilkacheln" style="--n:' + Math.ceil(teile.length / Math.ceil(teile.length / 7)) + '">' + teile.map(function (t) { return teilKachel(t, bedienbar); }).join('') + '</div></div>';
   } else if (teile.length && zeigt('teile')) {
     var kritisch = teile.filter(function (t) { return t.prozent <= TEIL_GELB; });
     // Bis zu 4 Teile (z. B. Mäher) passen immer — dann nichts einklappen.
@@ -625,7 +630,23 @@ function zeichnenInnen() {
   }
   grossKarte = false;   // Karte verschwunden (z. B. Gerät ohne Karte) → normale Ansicht
   document.getElementById('app').innerHTML = umfrageHtml(false) + '<div class="layout' + (kt ? ' mitkarte' : '') + '"><div class="links">' + l + '</div>'
-    + (kt ? '<div class="kartenfeld">' + kt + '</div>' : '') + '<div class="rechts">' + r + '</div></div>' + u + f;
+    + (kt ? '<div class="kartenfeld">' + kt + (breit ? u : '') + '</div>' : '') + '<div class="rechts">' + r + (breit && kt ? f : '') + '</div></div>'
+    + (breit && kt ? '' : u + f);
+  if (breit && kt) { breitEinpassen(Number(k.format || 1)); } else { breitKarteH = 0; }
+}
+
+// Breitansicht: Karte so hoch machen, dass die Mitte (Karte + Teile-Kacheln) genau bis zum unteren Rand reicht.
+// Gemessen statt geschätzt, weil WebViews (z. B. IPSView auf dem Tablet) mit eigener Schriftgröße/Skalierung rechnen.
+function breitEinpassen(format) {
+  var fl = document.querySelector('.kartenfeld .flaeche'), mitte = document.querySelector('.kartenfeld');
+  if (!fl || !mitte) { return; }
+  var rand = parseFloat(getComputedStyle(document.body).paddingBottom) || 16;
+  var frei = window.innerHeight - (mitte.getBoundingClientRect().bottom + window.scrollY) - rand;
+  var em = parseFloat(getComputedStyle(document.body).fontSize) || 16;
+  var h = Math.max(14 * em, fl.getBoundingClientRect().height + frei);
+  if (Math.abs(h - breitKarteH) < 2 && breitKarteH) { return; }
+  breitKarteH = h;
+  fl.style.width = 'min(100%,' + Math.floor(h * format) + 'px)';
 }
 
 // Farbschema der Visualisierung: Symcons html-sdk.js (/usr/share/symcon/tile, in jede Kachel

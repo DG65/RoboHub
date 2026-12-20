@@ -2,6 +2,18 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.69.2 (20.12.2026)
+
+- **Breitansicht mit Bedienung neu aufgeteilt** (live auf Privat nach dem Update; Dietmar „Das geht auch besser!“ mit Tablet-Fotos,
+  Vorschlag der IPSView-Sitzung 20.12.): Meine Vorschau zu 0.69.0 lief mit Daten ohne Bedienung. Mit Bedienung wurde die rechte
+  Spalte 1049 px hoch, die Seite 1401 px statt 1140, links und unter der Karte blieb Fläche leer. Jetzt ab `BREIT_AB`:
+  links Zustand, Knöpfe, „Raum reinigen“ und „Einstellungen“; Mitte Karte und darunter die Teile-Kacheln in EINER Reihe
+  (Raster `--n` = höchstens 7 je Reihe, Name über die volle Kachelbreite, Zurücksetzen unten neben Stunden); rechts Station,
+  Zeitpläne, „Zuletzt erkannt“, Überblick, Details, Stand. Kartenhöhe nach dem Zeichnen gemessen (`breitEinpassen`, gemerkt in
+  `breitKarteH`, kein Springen beim 15-s-Neuzeichnen), Kartenbild mit `aspect-ratio`, damit die Höhe vor dem Laden stimmt.
+  Teilenamen mit Silbentrennung. Geprüft mit echten Bedien-Daten: Barny 1950 × 1140 mit Umfrage-Hinweis 1140 px, alle 7 Teile in
+  einer Reihe, Karte 632 × 728; LiDAX 3 Teile, Karte 777 hoch; 400 px unverändert ohne seitliches Scrollen. Prüfstand + Gegenprobe.
+
 ## 0.69.1 (20.12.2026)
 
 - **Hook-Adressen zum Kopieren** (Dietmar 20.12.): Symcon-Formulare haben kein Kopier-Element (Doku geprüft: Label/

@@ -2213,9 +2213,19 @@ check('… Kurzansicht nutzt denselben Raum-Block wie die volle Ansicht (eine St
 // IPSView-Tablet 1950 × 1140 (20.12.2026): eine Seite für Tablet und Handy. Breit → große Karte, Teile als Kacheln unten;
 // die Kacheln setzen über dieselbe zweistufige Rückfrage zurück wie die Zeile (kein zweiter Weg ohne „Ja, zurücksetzen“).
 check('Breitansicht: Teile als Kacheln mit derselben Zurücksetz-Rückfrage, Handy-Karte höchstens 60 % hoch',
-    strpos($kurzHtml, 'var BREIT_AB = 1400;') !== false && strpos($kurzHtml, "<span>' + teilAktion(t, bedienbar) + '</span></div>'") !== false
+    strpos($kurzHtml, 'var BREIT_AB = 1400;') !== false && strpos($kurzHtml, "<span>' + teilAktion(t, bedienbar) + '</span></div></div>'") !== false
     && substr_count($kurzHtml, "senden(\\'Zuruecksetzen\\'") === 1 && strpos($kurzHtml, "window.innerWidth < 560 ? 'calc(60vh * '") !== false
-    && strpos($kurzHtml, "+ '</div></div>' + u + f;") !== false);
+    && strpos($kurzHtml, "+ (breit && kt ? '' : u + f);") !== false);
+// Live 20.12.2026 mit Bedienung (Tablet 1950 × 1140, Vorschlag der IPSView-Sitzung): links alles zum Bedienen (Räume,
+// Einstellungen), Mitte Karte + Teile-Kacheln in EINER Reihe, rechts Station/Zeitpläne/Fotos/Überblick/Details; Kartenhöhe
+// nach dem Zeichnen gemessen eingepasst (WebViews rechnen mit eigener Skalierung), Bild mit fester Seitenform.
+check('Breitansicht: Bedienung links, Teile unter der Karte, Kartenhöhe gemessen eingepasst',
+    strpos($kurzHtml, "r = breit ? '' : rb.html") !== false && strpos($kurzHtml, 'if (breit) { l += rb.html; }') !== false
+    && strpos($kurzHtml, 'if (breit) { l += eb; } else { r += eb; }') !== false
+    && strpos($kurzHtml, "'<div class=\"kartenfeld\">' + kt + (breit ? u : '')") !== false
+    && strpos($kurzHtml, 'if (breit && kt) { breitEinpassen(Number(k.format || 1)); } else { breitKarteH = 0; }') !== false
+    && strpos($kurzHtml, "style=\"aspect-ratio:' + Number(k.format || 1).toFixed(4)") !== false
+    && strpos($kurzHtml, "--n:' + Math.ceil(teile.length / Math.ceil(teile.length / 7))") !== false);
 // Forum alsk1 144636/134: Roboterposition als Variablen (Meter ab der oberen linken Bildecke, Blickrichtung).
 $kAlt = $geraet->ReadAttributeString('Karte');
 $geraet->WriteAttributeString('Karte', json_encode(['bild' => 'x', 'roboter' => ['x' => 25.0, 'y' => 50.0, 'winkel' => -90],
