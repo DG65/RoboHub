@@ -238,6 +238,21 @@ FakeOpenNeato::$status = [];
 FakeOpenNeato::$anfragen = [];
 $onLive = (new FakeOpenNeato())->liveKarte(json_decode($onk->ReadAttributeString('Buendel'), true), $ong[0]);
 check('Karte: ohne laufende Aufzeichnung die jüngste Fahrt', FakeOpenNeato::gelesen('/api/history/1797978839.jsonl.hs') === 1 && $onLive['bild'] !== '' && isset($onLive['roboter']));
+$onr->RaeumeLaden();
+$onKarte = json_decode($onr->ReadAttributeString('Karte'), true);
+check('Karte normal geladen (ohne laufende Fahrt): Fläche, gefahrener Weg und Roboter sind da', $onKarte['bild'] !== '' && count($onKarte['weg'] ?? []) === 1 && isset($onKarte['roboter']['x']), json_encode(array_diff_key($onKarte, ['bild' => 1])));
+// Lange Fahrt (42 min, alle 2 s ein Punkt): Bahnen im Abstand 25 cm.
+$onLang = '';
+$onN = 0;
+for ($bahn = 0; $bahn < 40; $bahn++) {
+    for ($i = 0; $i <= 31; $i++) {
+        $onLang .= json_encode(['x' => round(($bahn % 2 ? 31 - $i : $i) * 0.22, 3), 'y' => round($bahn * 0.25, 3), 't' => $bahn % 2 ? 180 : 0, 'ts' => 2 * $onN++]) . "\n";
+    }
+}
+$onStart = microtime(true);
+$onGross = RoboHubKartenbild::sauger(RoboHubOpenNeato::kartenRoh($onLang), [], true);
+check('lange Fahrt mit ' . $onN . ' Punkten: alle Wegpunkte erhalten, unter 60 kB und unter 2 s', array_sum(array_map('count', $onGross['weg'])) === $onN
+    && strlen((string)json_encode($onGross)) < 60000 && microtime(true) - $onStart < 2, strlen((string)json_encode($onGross)) . ' B, ' . round(microtime(true) - $onStart, 2) . ' s');
 FakeOpenNeato::$antworten['/api/history'][0]['recording'] = true;
 FakeOpenNeato::$anfragen = [];
 (new FakeOpenNeato())->liveKarte(json_decode($onk->ReadAttributeString('Buendel'), true), $ong[0]);

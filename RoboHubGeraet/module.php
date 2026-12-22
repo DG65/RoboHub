@@ -1484,7 +1484,7 @@ class RoboHubGeraet extends IPSModule
                 'bild' => (string)$daten['bild'], 'marken' => array_values((array)($daten['marken'] ?? [])),
                 'station' => $daten['station'] ?? null, 'format' => (float)($daten['format'] ?? 1.0),
                 'geometrie' => $daten['geometrie'] ?? null,
-            ]));
+            ] + (empty($daten['weg']) ? [] : ['weg' => array_values((array)$daten['weg']), 'roboter' => $daten['roboter'] ?? null])));
             $this->kartenBildPlanen();
         }
         if (count($raeume) === 0) {

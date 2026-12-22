@@ -2202,6 +2202,7 @@
             "OpenNeato robot at %s not reachable: %s": "OpenNeato-Roboter unter %s nicht erreichbar: %s",
             "OpenNeato rejects the request (HTTP %s): %s": "OpenNeato lehnt die Anfrage ab (HTTP %s): %s",
             "Error %s": "Fehler %s",
+            "• Fix: Neato with OpenNeato – the cleaning map now always shows the driven path, not only during the run; before, it disappeared when the map was loaded again.": "• Fix: Neato mit OpenNeato – die Reinigungskarte zeigt den gefahrenen Weg jetzt immer, nicht nur während der Fahrt; vorher verschwand er, sobald die Karte neu geladen wurde.",
             "• New: Neato Botvac D3–D7 with OpenNeato – free software on a small ESP32 board inside the robot, locally in your home network and without the discontinued Neato cloud. State, battery, errors, start, pause, stop, dock, locate, suction level, behaviour when the bin is full, and a map of the area driven over with live path.": "• Neu: Neato Botvac D3–D7 mit OpenNeato – freie Software auf einer kleinen ESP32-Platine im Roboter, lokal im Heimnetz und ohne die eingestellte Neato-Cloud. Zustand, Akku, Fehler, Start, Pause, Stopp, Station, Orten, Saugstufe, Verhalten bei vollem Behälter und eine Karte der überfahrenen Fläche mit Live-Weg.",
             "Check the battery switch": "Akkuschalter prüfen",
             "Disconnect the charging cable": "Ladekabel abziehen",

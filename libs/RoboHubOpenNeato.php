@@ -276,15 +276,16 @@ class RoboHubOpenNeato extends RoboHubTreiberBasis implements RoboHubBefehlsumfa
 
     public function karte(array $buendel, array $geraet): array
     {
-        return $this->fahrtKarte($this->roboter($buendel, $geraet), false);
+        // Der Weg gehört immer dazu: Er steht in der Aufzeichnung, auch lange nach der Fahrt.
+        return $this->fahrtKarte($this->roboter($buendel, $geraet));
     }
 
     public function liveKarte(array $buendel, array $geraet): array
     {
-        return $this->fahrtKarte($this->roboter($buendel, $geraet), true);
+        return $this->fahrtKarte($this->roboter($buendel, $geraet));
     }
 
-    private function fahrtKarte(array $r, bool $live): array
+    private function fahrtKarte(array $r): array
     {
         $leer = ['raeume' => [], 'bild' => '', 'marken' => [], 'station' => null];
         $verlauf = $this->hole((string)$r['host'], '/api/history');
@@ -298,7 +299,7 @@ class RoboHubOpenNeato extends RoboHubTreiberBasis implements RoboHubBefehlsumfa
         if ($roh === null) {
             return $leer;
         }
-        $bild = RoboHubKartenbild::sauger($roh, [], $live);
+        $bild = RoboHubKartenbild::sauger($roh, [], true);
         unset($bild['kodierung']);
         $this->dbg('Karte', $datei . ': ' . $roh['breite'] . '×' . $roh['hoehe'] . ' Punkte.');
         return ['raeume' => []] + $bild;

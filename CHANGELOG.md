@@ -2,6 +2,12 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.70.1 (23.12.2026)
+
+- **OpenNeato: gefahrener Weg bleibt auf der Karte** (Dietmars Hinweis auf die „Clean Map“ von OpenNeato): `karte()` liefert den
+  Weg jetzt auch ohne laufende Fahrt, und `ladeRaeume()` übernimmt Weg und Position, wenn der Treiber sie mitschickt; vorher
+  ließ es beides fallen. Prüfstand mit nachgestellter 42-Minuten-Fahrt (1280 Punkte) + Gegenprobe.
+
 ## 0.70.0 (23.12.2026)
 
 - **Neuer Hersteller: Neato Botvac D3–D7 mit OpenNeato** (Dietmars Auftrag, Botvac D7 Connected „Barny I“): Treiber
