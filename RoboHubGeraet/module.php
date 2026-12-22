@@ -186,13 +186,10 @@ class RoboHubGeraet extends IPSModule
         // Ohne Konto erst kurz warten: Beim Anlegen über den Konfigurator verbindet Symcon den
         // Roboter selbst NACH ApplyChanges. Wer vorher schon verbunden ist, lässt Symcon 9.1
         // scheitern („hat bereits ein übergeordnetes Objekt") und den Konfigurator alles
-        // zurückrollen (Forum Thilo, 20.10.2026). Falsch verbundene korrigiert sofort.
-        if ((int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0) === 0) {
-            $this->SetTimerInterval('Zuordnen', 15000);
-        } else {
-            $this->SetTimerInterval('Zuordnen', 0);
-            $this->ordneKontoZu();
-        }
+        // zurückrollen (Forum Thilo, 20.10.2026). Falsch verbundene korrigiert derselbe Timer.
+        // Auch verbundene erst danach prüfen: Beim Modul-Update startet Symcon die Roboter VOR den Konten, der Aufruf
+        // ins Konto schrieb dann „InstanceInterface is not available" ins Meldungsfenster (Privat, 23.12.2026).
+        $this->SetTimerInterval('Zuordnen', 15000);
         $this->registriereHook();
         $this->einstellungenFreigeben();
         // Text der Raum-Einstellungen in der aktuellen Sprache neu aufbauen (Update, Sprachwechsel) —

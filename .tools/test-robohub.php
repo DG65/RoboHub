@@ -1579,11 +1579,14 @@ $falsch = new RoboHubGeraet(2401);
 $falsch->props = ['GeraetID' => '777', 'Modell' => 'mova.mower.g2529c', 'Klasse' => 'maeher', 'Intervall' => 120];
 $falsch->Create();
 $falsch->parent = $konto;   // Symcon hat ihn ans Dreame-Konto gehängt
-$falsch->ApplyChanges();
-check('falsch verbundener Mäher → wechselt zum MOVA-Konto', $falsch->parent === $konto2);
-check('Wechsel dauerhaft protokolliert', strpos(implode("\n", $GLOBALS['LOG']), 'verbunden — dort ist dieses Gerät registriert') !== false);
 $GLOBALS['CONNECTS'] = [];
 $falsch->ApplyChanges();
+check('Modul-Update: ApplyChanges fragt kein Konto (startet erst nach den Robotern), Nachfass-Takt läuft', $falsch->parent === $konto && $GLOBALS['CONNECTS'] === [] && ($falsch->timers['Zuordnen'] ?? 0) === 15000);
+$falsch->RequestAction('Zuordnen', 0);
+check('falsch verbundener Mäher → wechselt nach dem Nachfass-Takt zum MOVA-Konto, Takt aus', $falsch->parent === $konto2 && ($falsch->timers['Zuordnen'] ?? 0) === 0);
+check('Wechsel dauerhaft protokolliert', strpos(implode("\n", $GLOBALS['LOG']), 'verbunden — dort ist dieses Gerät registriert') !== false);
+$GLOBALS['CONNECTS'] = [];
+$falsch->RequestAction('Zuordnen', 0);
 check('richtig verbunden → keine weitere Umverbindung', $GLOBALS['CONNECTS'] === []);
 $unbekannt = new RoboHubGeraet(2402);
 $unbekannt->props = ['GeraetID' => '424242', 'Modell' => '', 'Klasse' => 'sauger', 'Intervall' => 120];

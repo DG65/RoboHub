@@ -2,6 +2,12 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## Nächstes Release (noch nicht veröffentlicht)
+
+- **Fix: Fehlermeldungen beim Modul-Update** („Kann Schnittstellen-Instanz nicht erstellen … InstanceInterface is not available“,
+  auf Privat am 23.12.2026 je Roboter einmal): `ApplyChanges` des Roboters fragte sofort das Konto, das Symcon erst danach
+  startet. Die Kontozuordnung läuft jetzt immer über den 15-Sekunden-Takt „Zuordnen“. Folgenlos für den Betrieb.
+
 ## 0.70.1 (23.12.2026)
 
 - **OpenNeato: gefahrener Weg bleibt auf der Karte** (Dietmars Hinweis auf die „Clean Map“ von OpenNeato): `karte()` liefert den
