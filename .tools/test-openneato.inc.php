@@ -238,9 +238,11 @@ FakeOpenNeato::$status = [];
 FakeOpenNeato::$anfragen = [];
 $onLive = (new FakeOpenNeato())->liveKarte(json_decode($onk->ReadAttributeString('Buendel'), true), $ong[0]);
 check('Karte: ohne laufende Aufzeichnung die jüngste Fahrt', FakeOpenNeato::gelesen('/api/history/1797978839.jsonl.hs') === 1 && $onLive['bild'] !== '' && isset($onLive['roboter']));
+$onr->Aktualisieren();                  // Fahrt zu Ende, sonst gilt die Live-Karte
+$onr->WriteAttributeString('Karte', '');
 $onr->RaeumeLaden();
 $onKarte = json_decode($onr->ReadAttributeString('Karte'), true);
-check('Karte normal geladen (ohne laufende Fahrt): Fläche, gefahrener Weg und Roboter sind da', $onKarte['bild'] !== '' && count($onKarte['weg'] ?? []) === 1 && isset($onKarte['roboter']['x']), json_encode(array_diff_key($onKarte, ['bild' => 1])));
+check('Karte normal geladen (ohne laufende Fahrt): Fläche, gefahrener Weg und Roboter sind da', $onr->ReadAttributeBoolean('LiveAktiv') === false && ($onKarte['bild'] ?? '') !== '' && count($onKarte['weg'] ?? []) === 1 && isset($onKarte['roboter']['x']), json_encode(array_diff_key((array)$onKarte, ['bild' => 1])));
 // Lange Fahrt (42 min, alle 2 s ein Punkt): Bahnen im Abstand 25 cm.
 $onLang = '';
 $onN = 0;
