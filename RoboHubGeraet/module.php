@@ -1107,6 +1107,8 @@ class RoboHubGeraet extends IPSModule
     private const BILD_MAX_BYTES = 5 * 1024 * 1024;
     /** So viele Hindernisse mit Foto behält der Roboter für die Kachel. */
     private const HINDERNISSE_MAX = 3;
+    /** Obergrenze je gepuffertem Originalfoto (base64); Symcon warnt ab 256 kB je Puffer. */
+    private const HINDERNIS_PUFFER_MAX = 200000;
     /** Vorschaubild für die Kachel: höchstens 240 px breit, JPEG; ohne GD das Original. Rückgabe base64. */
     public static function vorschauBild(string $jpeg): string
     {
@@ -1125,6 +1127,32 @@ class RoboHubGeraet extends IPSModule
         imagejpeg($bild, null, 72);
         return base64_encode((string)ob_get_clean());
     }
+
+    /** Foto (base64) auf höchstens HINDERNIS_PUFFER_MAX Bytes bringen; '' = passt nicht. */
+    public static function fotoFuerPuffer(string $b64): string
+    {
+        if (strlen($b64) <= self::HINDERNIS_PUFFER_MAX) {
+            return $b64;
+        }
+        $bild = function_exists('imagecreatefromstring') ? @imagecreatefromstring((string)base64_decode($b64)) : false;
+        if ($bild === false) {
+            return '';
+        }
+        foreach ([1280, 960, 640] as $breite) {
+            $kleiner = imagesx($bild) > $breite ? imagescale($bild, $breite) : $bild;
+            if ($kleiner === false) {
+                continue;
+            }
+            ob_start();
+            imagejpeg($kleiner, null, 80);
+            $aus = base64_encode((string)ob_get_clean());
+            if (strlen($aus) <= self::HINDERNIS_PUFFER_MAX) {
+                return $aus;
+            }
+        }
+        return '';
+    }
+
     /** Idents, die der Treiber als frei änderbar gemeldet hat (Nicht stören, Lautstärke). */
     private function schreibbar(): array
     {

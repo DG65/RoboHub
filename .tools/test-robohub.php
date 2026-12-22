@@ -2029,7 +2029,7 @@ FakeCloud::$anfragen = [];
 $geraet->RequestAction('HindernisFoto', '/etc/passwd');
 check('… fremde id: kein Bild, keine Anfrage an den Roboter', (json_decode((string)end($geraet->visu), true)['foto'] ?? null) === ['id' => '/etc/passwd', 'bild' => null] && FakeCloud::$anfragen === []);
 // Original nicht mehr im Puffer (z. B. nach Neustart) → noch einmal vom Roboter, gemerkter Schlüssel.
-$geraet->SetBuffer('HindernisVoll', '');
+for ($i = 0; $i < 3; $i++) { $geraet->SetBuffer('HindernisFoto' . $i, ''); }
 FakeCloud::$anfragen = [];
 $geraet->RequestAction('HindernisFoto', '1796370000003');
 $fotoNachricht = json_decode((string)end($geraet->visu), true);
@@ -2062,6 +2062,23 @@ check('neues Hindernis, gemerkter Schlüssel falsch → Aktion 14.1 einmal, Foto
     count(array_filter(FakeCloud::befehle(), function ($b) { return $b['method'] === 'action' && $b['params']['siid'] === 14; })) === 1
     && array_column(kachelJson($geraet->GetVisualizationTile())['hindernisse'] ?? [], 'id') === ['1796372000004', '1796371300002', '1796371227001']);
 check('… Medienobjekt zeigt jetzt das neue Foto', base64_decode((string)($hMedium()['inhalt'] ?? '')) === FakeCloud::$geraeteDateien['/data/record/ai_image/f_1.jpg']);
+// Forum power1625 144636/275 (L10s): „Buffer 'HindernisVoll' is over 256kB“ — große Fotos, je Foto ein eigener, begrenzter Puffer.
+$hRauschen = function (int $b, int $h, int $korn): string { mt_srand(7); $gd = imagecreatetruecolor($b, $h); for ($y = 0; $y < $h; $y += $korn) { for ($x = 0; $x < $b; $x += $korn) { imagefilledrectangle($gd, $x, $y, $x + $korn - 1, $y + $korn - 1, mt_rand(0, 0xffffff)); } } ob_start(); imagejpeg($gd, null, 90); return (string)ob_get_clean(); };
+$hGross = $hRauschen(1920, 1080, 12);
+$hMittel = $hRauschen(480, 270, 2);
+foreach (['g1' => $hGross, 'g2' => $hMittel, 'g3' => $hMittel] as $n => $j) { FakeCloud::$geraeteDateien['/data/record/ai_image/' . $n . '.jpg'] = $j; }
+$geraet->SetBuffer('HindernisVoll', str_repeat('x', 300000));
+FakeCloud::$liveOut = $hLive([$hEintrag('1796372500001', 131, '/data/record/ai_image/g1.jpg'), $hEintrag('1796372500002', 131, '/data/record/ai_image/g2.jpg'), $hEintrag('1796372500003', 131, '/data/record/ai_image/g3.jpg')]);
+$geraet->LiveKarteLaden();
+$hLaengen = array_map('strlen', array_filter($geraet->puffer, function ($n) { return strpos($n, 'Hindernis') === 0; }, ARRAY_FILTER_USE_KEY));
+check('Große Hindernisfotos: kein Puffer über 256 kB, alter Sammelpuffer geleert, alle drei gepuffert',
+    strlen(base64_encode($hGross)) > 256000 && max($hLaengen) < 256000 && ($hLaengen['HindernisVoll'] ?? 0) === 0
+    && min($hLaengen['HindernisFoto0'], $hLaengen['HindernisFoto1'], $hLaengen['HindernisFoto2']) > 1000, json_encode($hLaengen) . ' ' . strlen(base64_encode($hGross)));
+FakeCloud::$anfragen = [];
+$geraet->RequestAction('HindernisFoto', '1796372500001');
+$hG = @getimagesizefromstring((string)base64_decode(substr((string)(json_decode((string)end($geraet->visu), true)['foto']['bild'] ?? ''), 23)));
+check('… großes Foto antippen: aus dem Puffer, ohne neue Anfrage', $hG !== false && $hG[0] >= 640 && FakeCloud::$anfragen === []);
+check('fotoFuerPuffer: Kleines bleibt unverändert, Unlesbares über der Grenze → leer', RoboHubGeraet::fotoFuerPuffer('abcd') === 'abcd' && RoboHubGeraet::fotoFuerPuffer(str_repeat('A', 300000)) === '');
 // Foto nicht ladbar → höchstens dreimal versucht.
 FakeCloud::$liveOut = $hLive([$hEintrag('1796373000005', 131, '/data/record/ai_image/fehlt.jpg')]);
 FakeCloud::$anfragen = [];

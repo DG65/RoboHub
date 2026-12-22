@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.69.5 (22.12.2026)
+
+- **Dreame/MOVA: Puffer der Hindernisfotos** (Forum power1625 144636/275, L10s): „Buffer 'HindernisVoll' is over 256kB“ bei jedem
+  neuen Hindernis. Alle drei Originalfotos lagen base64 in einem Puffer. Jetzt je Foto ein Puffer (`HindernisFoto0…2`), höchstens
+  200 000 Bytes (`HINDERNIS_PUFFER_MAX`, zusammen unter 1024 kB); größere Fotos werden auf 1280/960/640 px verkleinert, sonst
+  ungepuffert (kommen beim Antippen noch einmal vom Roboter). Das Medienobjekt bekommt das gerade geholte Original direkt.
+  Alter Sammelpuffer wird geleert. Prüfstand + 2 Gegenproben. Am L10s ungeprüft.
+
 ## 0.69.4 (20.12.2026)
 
 - **Teile-Balken wirklich bündig** (Dietmar, Tablet-Foto nach 0.69.3): Auf dem Tablet ist die Schrift breiter, „146 h“ und der

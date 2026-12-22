@@ -205,7 +205,7 @@ trait RoboHubGeraetBilder
 
     /**
      * Hindernisliste aus dem Live-Rahmen: neue Einträge (neueste zuerst, höchstens HINDERNISSE_MAX) mit Foto holen,
-     * verkleinert ins Attribut „Hindernisse“, Originale im Puffer „HindernisVoll“. Nur, wenn Kachel-Abschnitt oder
+     * verkleinert ins Attribut „Hindernisse“, Originale in den Puffern „HindernisFoto0…“. Nur, wenn Kachel-Abschnitt oder
      * Medienobjekt eingeschaltet sind. Ein Eintrag, dessen Foto dreimal nicht kam, wird nicht mehr versucht.
      */
     private function hindernisseVerarbeiten(array $liste): void
@@ -236,7 +236,7 @@ trait RoboHubGeraetBilder
         if ((string)($d['schluessel'] ?? '') !== '') {
             $this->SetBuffer('FotoSchluessel', (string)$d['schluessel']);
         }
-        $voll = json_decode($this->GetBuffer('HindernisVoll'), true) ?: [];
+        $voll = $this->hindernisPufferLesen();
         foreach ($neu as $h) {
             $id = (string)$h['id'];
             $b64 = (string)($d['fotos'][$id] ?? '');
@@ -253,10 +253,44 @@ trait RoboHubGeraetBilder
         $alt = array_slice($alt, 0, self::HINDERNISSE_MAX);
         $voll = array_intersect_key($voll, array_flip(array_column($alt, 'id')));
         $this->WriteAttributeString('Hindernisse', (string)json_encode($alt));
-        $this->SetBuffer('HindernisVoll', (string)json_encode($voll));
+        $this->hindernisPufferSchreiben($voll);
         $this->SetBuffer('HindernisFehl', (string)json_encode(array_slice($fehl, -50, null, true)));
-        $this->hindernisMedium();
+        $this->hindernisMedium($voll);
         $this->kachelAktualisieren();
+    }
+
+    /** Gepufferte Originalfotos: id => base64. */
+    private function hindernisPufferLesen(): array
+    {
+        $aus = [];
+        for ($i = 0; $i < self::HINDERNISSE_MAX; $i++) {
+            $teile = explode('|', $this->GetBuffer('HindernisFoto' . $i), 2);
+            if (count($teile) === 2 && $teile[0] !== '') {
+                $aus[$teile[0]] = $teile[1];
+            }
+        }
+        return $aus;
+    }
+
+    /**
+     * Originalfotos puffern, je Foto ein eigener Puffer (Forum power1625 144636/275): Symcon warnt ab 256 kB je Puffer, kürzt ab
+     * 512 kB und leert ab 1024 kB je Instanz alles. Größere Fotos werden dafür verkleinert; geht das nicht, bleiben sie ungepuffert
+     * und kommen beim Antippen noch einmal vom Roboter.
+     */
+    private function hindernisPufferSchreiben(array $voll): void
+    {
+        $gemerkt = array_map('strval', array_column(json_decode($this->ReadAttributeString('Hindernisse'), true) ?: [], 'id'));
+        for ($i = 0; $i < self::HINDERNISSE_MAX; $i++) {
+            $id = $gemerkt[$i] ?? '';
+            $b64 = $id !== '' ? self::fotoFuerPuffer((string)($voll[$id] ?? '')) : '';
+            $neu = $b64 !== '' ? $id . '|' . $b64 : '';
+            if ($this->GetBuffer('HindernisFoto' . $i) !== $neu) {
+                $this->SetBuffer('HindernisFoto' . $i, $neu);
+            }
+        }
+        if ($this->GetBuffer('HindernisVoll') !== '') {
+            $this->SetBuffer('HindernisVoll', '');   // bis 0.69.4: alle Fotos in einem Puffer
+        }
     }
 
     /** Hindernisse für Kachel/Seite (ohne Dateiname und Schlüssel). */
@@ -282,7 +316,7 @@ trait RoboHubGeraetBilder
         if ($eintrag === null) {
             return null;   // nur gemerkte Hindernisse (Positivliste)
         }
-        $voll = json_decode($this->GetBuffer('HindernisVoll'), true) ?: [];
+        $voll = $this->hindernisPufferLesen();
         $b64 = (string)($voll[$id] ?? '');
         if ($b64 === '') {
             $antwort = $this->frageKonto(['Aktion' => 'hindernisFotos', 'Geraet' => $this->ReadPropertyString('GeraetID'),
@@ -299,13 +333,13 @@ trait RoboHubGeraetBilder
                 return null;
             }
             $voll[$id] = $b64;
-            $this->SetBuffer('HindernisVoll', (string)json_encode($voll));
+            $this->hindernisPufferSchreiben($voll);
         }
         return 'data:image/jpeg;base64,' . $b64;
     }
 
     /** Option HindernisMedium: neuestes Hindernisfoto als Medienobjekt „Hindernisfoto“ (Ident HindernisBild); aus → entfernen. */
-    private function hindernisMedium(): void
+    private function hindernisMedium(array $frisch = []): void
     {
         $mid = @IPS_GetObjectIDByIdent('HindernisBild', $this->InstanceID);
         $da = $mid !== false && IPS_MediaExists((int)$mid);
@@ -320,12 +354,15 @@ trait RoboHubGeraetBilder
         if ($id === '' || ($da && $this->ReadAttributeString('HindernisMediumId') === $id)) {
             return;
         }
-        // Original aus dem Puffer, nach einem Neustart noch einmal vom Roboter.
-        $uri = $this->hindernisFotoVoll($id);
-        if ($uri === null) {
-            return;
+        // Gerade geholtes Original, sonst aus dem Puffer, nach einem Neustart noch einmal vom Roboter.
+        $b64 = (string)($frisch[$id] ?? '');
+        if ($b64 === '') {
+            $uri = $this->hindernisFotoVoll($id);
+            if ($uri === null) {
+                return;
+            }
+            $b64 = substr($uri, strlen('data:image/jpeg;base64,'));
         }
-        $b64 = substr($uri, strlen('data:image/jpeg;base64,'));
         if (!$da) {
             $mid = IPS_CreateMedia(MEDIATYPE_IMAGE);
             IPS_SetParent($mid, $this->InstanceID);
