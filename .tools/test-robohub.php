@@ -2710,11 +2710,11 @@ check('Konto lädt beim Einbinden keinen Treiber, ein Dreame-Konto nur seine eig
 // ===========================================================================
 abschnitt('Treiber-Grundklasse (0.67.4)');
 $alleTreiber = ['RoboHubDreame', 'RoboHubRoborock', 'RoboHubXiaomi', 'RoboHubWorx', 'RoboHubEcovacs', 'RoboHubIrobot', 'RoboHubHusqvarna',
-    'RoboHubGardena', 'RoboHubNavimow', 'RoboHubIndego', 'RoboHubNarwal', 'RoboHubValetudo', 'RoboHubStihl', 'RoboHubAlko', 'RoboHubVorwerk',
+    'RoboHubGardena', 'RoboHubNavimow', 'RoboHubIndego', 'RoboHubNarwal', 'RoboHubValetudo', 'RoboHubOpenNeato', 'RoboHubStihl', 'RoboHubAlko', 'RoboHubVorwerk',
     'RoboHubMiele', 'RoboHubKaercher', 'RoboHubEufy', 'RoboHubEufyMaeher'];
 check('alle Treiber erben von RoboHubTreiberBasis', array_values(array_filter($alleTreiber, function ($k) { return !is_subclass_of($k, 'RoboHubTreiberBasis'); })) === []);
 // Zeitgrenzen wie vor dem Umbau je Treiber (Sekunden gesamt / Verbindungsaufbau).
-$zeitSoll = ['RoboHubDreame' => [15, 8], 'RoboHubRoborock' => [15, 8], 'RoboHubHusqvarna' => [15, 8], 'RoboHubWorx' => [15, 8], 'RoboHubValetudo' => [15, 5],
+$zeitSoll = ['RoboHubDreame' => [15, 8], 'RoboHubRoborock' => [15, 8], 'RoboHubHusqvarna' => [15, 8], 'RoboHubWorx' => [15, 8], 'RoboHubValetudo' => [15, 5], 'RoboHubOpenNeato' => [15, 5],
     'RoboHubAlko' => [30, 8], 'RoboHubIndego' => [30, 8], 'RoboHubNavimow' => [30, 8],
     'RoboHubEcovacs' => [20, 8], 'RoboHubEufy' => [20, 8], 'RoboHubEufyMaeher' => [20, 8], 'RoboHubMiele' => [20, 8], 'RoboHubVorwerk' => [20, 8]];
 $zeitIst = [];
@@ -2762,6 +2762,7 @@ require __DIR__ . '/test-navimow.inc.php';
 require __DIR__ . '/test-indego.inc.php';
 require __DIR__ . '/test-narwal.inc.php';
 require __DIR__ . '/test-valetudo.inc.php';
+require __DIR__ . '/test-openneato.inc.php';
 require __DIR__ . '/test-stihl.inc.php';
 require __DIR__ . '/test-alko.inc.php';
 require __DIR__ . '/test-vorwerk.inc.php';

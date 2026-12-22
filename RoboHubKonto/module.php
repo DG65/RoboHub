@@ -42,6 +42,7 @@ class RoboHubKonto extends IPSModule
         'worx' => 'RoboHubWorx', 'kress' => 'RoboHubWorx', 'landxcape' => 'RoboHubWorx', 'ferrex' => 'RoboHubWorx',
         'ecovacs' => 'RoboHubEcovacs', 'irobot' => 'RoboHubIrobot', 'husqvarna' => 'RoboHubHusqvarna', 'gardena' => 'RoboHubGardena',
         'navimow' => 'RoboHubNavimow', 'indego' => 'RoboHubIndego', 'narwal' => 'RoboHubNarwal', 'valetudo' => 'RoboHubValetudo',
+        'openneato' => 'RoboHubOpenNeato',
         'stihl' => 'RoboHubStihl', 'alko' => 'RoboHubAlko', 'vorwerk' => 'RoboHubVorwerk', 'miele' => 'RoboHubMiele',
         'kaercher' => 'RoboHubKaercher', 'eufy' => 'RoboHubEufy', 'eufymaeher' => 'RoboHubEufyMaeher',
     ];
@@ -69,6 +70,7 @@ class RoboHubKonto extends IPSModule
         'eufymaeher' => ['Eufy robot mower E15 (locally in your home network, device key fetched once via the Eufy account)', 'Eufy mower', false, false],
         'narwal'    => ['Narwal Flow/Freo (locally in your home network, no cloud)', 'Narwal', false, false],
         'valetudo'  => ['Valetudo (robot vacuums with free firmware, locally in your home network)', 'Valetudo', false, false],
+        'openneato' => ['Neato Botvac D3–D7 with OpenNeato (ESP32 board, locally in your home network)', 'OpenNeato', false, false],
     ];
 
     private const DATA_ZUM_KONTO = '{CFA82D8B-B9F1-4CAF-BFB7-E898E3690581}';
@@ -1703,7 +1705,7 @@ class RoboHubKonto extends IPSModule
     protected function robohubPurposeLines(): array
     {
         return [
-            'This instance connects Symcon with your vendor account for robot vacuums, mops and lawn mowers (currently Dreame, MOVA, Roborock, Ecovacs, Vorwerk Kobold, Miele Scout, Kärcher, Eufy, Eufy mower E15, iRobot, Narwal, Valetudo as well as Husqvarna, GARDENA, Worx, Kress, LandXcape, Ferrex, Segway Navimow, Bosch Indego, STIHL iMOW and AL-KO Robolinho). You sign in once — after that RoboHub fetches state, battery and consumables of your robots and can start, stop or send them back to base.',
+            'This instance connects Symcon with your vendor account for robot vacuums, mops and lawn mowers (currently Dreame, MOVA, Roborock, Ecovacs, Vorwerk Kobold, Miele Scout, Kärcher, Eufy, Eufy mower E15, iRobot, Narwal, Valetudo, OpenNeato as well as Husqvarna, GARDENA, Worx, Kress, LandXcape, Ferrex, Segway Navimow, Bosch Indego, STIHL iMOW and AL-KO Robolinho). You sign in once — after that RoboHub fetches state, battery and consumables of your robots and can start, stop or send them back to base.',
             'The benefit: robots become part of your automations, e.g. "vacuum when nobody is home" or "stop mowing when it rains" — without the vendor app. You then create the individual robots with the RoboHub configurator.',
         ];
     }
@@ -1726,9 +1728,10 @@ class RoboHubKonto extends IPSModule
         $roborock = $this->perCode() || $this->ReadAttributeString('AnmeldeVorstufe') !== '';
         $xiaomi = $this->ReadPropertyString('Hersteller') === 'xiaomi';
         $ecovacs = $this->ReadPropertyString('Hersteller') === 'ecovacs';
-        $lokal = in_array($this->ReadPropertyString('Hersteller'), ['irobot', 'narwal', 'valetudo'], true);
+        $lokal = in_array($this->ReadPropertyString('Hersteller'), ['irobot', 'narwal', 'valetudo', 'openneato'], true);
         $narwal = $this->ReadPropertyString('Hersteller') === 'narwal';
         $valetudo = $this->ReadPropertyString('Hersteller') === 'valetudo';
+        $openneato = $this->ReadPropertyString('Hersteller') === 'openneato';
         $husqvarna = in_array($this->ReadPropertyString('Hersteller'), ['husqvarna', 'gardena'], true);
         $navimow = $this->ReadPropertyString('Hersteller') === 'navimow';
         $alko = $this->ReadPropertyString('Hersteller') === 'alko';
@@ -1769,7 +1772,9 @@ class RoboHubKonto extends IPSModule
                 ['type' => 'Label', 'visible' => $narwal, 'caption' => 'Narwal runs locally, without cloud and without password: enter the robot\'s IP address (ideally fixed in your router), click "Apply", "🔑 Sign in now". The robot must be switched on. Works with Flow, Flow 2, Freo Z10 Ultra/Pro, Freo X10 Pro, Freo 20/20 Edge and JX; Freo X Ultra, X Plus, J1/J4 and T10 have no local interface. For another Narwal do the same with its IP.'],
                 ['type' => 'Label', 'visible' => $valetudo, 'caption' => 'Valetudo runs locally, without cloud: enter the robot\'s IP address (ideally fixed in your router), click "Apply", "🔑 Sign in now". RoboHub talks directly to the robot\'s Valetudo interface — no MQTT broker needed. For another robot do the same with its IP.'],
                 ['type' => 'Label', 'visible' => $valetudo, 'caption' => 'Only if you switched on access protection (HTTP basic auth) in Valetudo: also enter its user name and password. Valetudo requires them with every request, so RoboHub has to keep both — stored in the account, never shown in the form, log or debug. Without access protection leave both fields empty.'],
-                ['type' => 'Label', 'visible' => $lokal && !$narwal && !$valetudo, 'caption' => 'iRobot runs locally, without cloud: put the robot on its base, enter the IP address, click "Apply". Press "🔑 Sign in now" once (RoboHub searches for the robot). Then hold the HOME button on the robot for about 2 seconds until it plays tones, and immediately press "🔑 Sign in now" again. For another robot do the same with its IP.'],
+                ['type' => 'Label', 'visible' => $openneato, 'caption' => 'OpenNeato runs locally, without cloud and without password: the free software runs on a small ESP32 board inside the Neato Botvac D3 to D7. Enter the board\'s IP address (ideally fixed in your router), click "Apply", "🔑 Sign in now". For another robot do the same with its IP.'],
+                ['type' => 'Label', 'visible' => $openneato, 'caption' => 'Please note: OpenNeato has no access protection — anyone in your home network can control the robot. Do not make the board reachable from the internet.'],
+                ['type' => 'Label', 'visible' => $lokal && !$narwal && !$valetudo && !$openneato, 'caption' => 'iRobot runs locally, without cloud: put the robot on its base, enter the IP address, click "Apply". Press "🔑 Sign in now" once (RoboHub searches for the robot). Then hold the HOME button on the robot for about 2 seconds until it plays tones, and immediately press "🔑 Sign in now" again. For another robot do the same with its IP.'],
                 ['type' => 'Label', 'visible' => $roborock && $this->ReadPropertyString('Hersteller') === 'vorwerk', 'caption' => 'Vorwerk signs in without a password: enter the e-mail of the MyKobold account, click "Apply", "📧 Request code", enter the code from the e-mail below, click "Apply", "🔑 Sign in now". Supported are Kobold VR200 and VR300; the VR7 uses a different cloud and does not work (yet). If a robot is added later, simply sign in again.'],
                 ['type' => 'Label', 'visible' => $xiaomi, 'caption' => 'Mi Home: preferably sign in without a password — "📱 Show QR code", scan it with the Mi Home app (profile → scan icon) and confirm there. Alternatively enter e-mail and password below and click "🔑 Sign in now"; if Xiaomi then sends a code by e-mail, enter it into the password field and sign in again. Afterwards only the access keys are stored, never the password.'],
                 ['type' => 'Label', 'visible' => $xiaomi, 'caption' => 'The Xiaomi cloud only provides the device list with each robot\'s key and local IP address. Commands go directly to the robot in your home network (UDP port 54321), so Symcon and robot must be in the same network — best give the robot a fixed IP in the router. Supported are the Roborock models in Mi Home (e.g. S5, S6, S50, Mi Robot Vacuum); Xiaomi\'s own vacuums with the MIoT protocol not yet.'],

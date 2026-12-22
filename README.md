@@ -11,7 +11,7 @@
 
 Saug-, Wisch- und Mähroboter in IP-Symcon — herstellerneutral aufgebaut, heute mit
 **Dreame** und **MOVA** (Apps „Dreamehome" und „MOVAhome"), **Roborock** (App „Roborock", ältere Modelle auch aus der App „Mi Home"),
-**Ecovacs** Deebot und GOAT (App „Ecovacs Home"), **Vorwerk Kobold** VR200/VR300 (App „MyKobold"), **Miele Scout** (offizielle API), **Kärcher** RCV/RCF/RVC (App „Kärcher Home Robots"), **Eufy** RoboVac/Omni (App „Eufy Clean"/„Eufy"), **iRobot** Roomba/Braava, **Narwal** Flow/Freo und Saugroboter mit **Valetudo** (alle lokal, ohne Cloud), **Husqvarna Automower** und **GARDENA smart system** (jeweils offizielle API) sowie
+**Ecovacs** Deebot und GOAT (App „Ecovacs Home"), **Vorwerk Kobold** VR200/VR300 (App „MyKobold"), **Miele Scout** (offizielle API), **Kärcher** RCV/RCF/RVC (App „Kärcher Home Robots"), **Eufy** RoboVac/Omni (App „Eufy Clean"/„Eufy"), **iRobot** Roomba/Braava, **Narwal** Flow/Freo, Saugroboter mit **Valetudo** und **Neato** Botvac D3–D7 mit **OpenNeato** (alle lokal, ohne Cloud), **Husqvarna Automower** und **GARDENA smart system** (jeweils offizielle API) sowie
 den Mährobotern von **Worx** (Landroid), **Kress**, **LandXcape**, **Ferrex**, **Segway Navimow**, **Bosch Indego**, **STIHL iMOW** und **AL-KO Robolinho** — jeweils über die
 Hersteller-Cloud.
 
@@ -86,6 +86,8 @@ Skripten oder Visualisierung etwas ändert.
    **Valetudo** (lokal): Hersteller „Valetudo" wählen, IP-Adresse des Roboters eintragen, „Übernehmen", „🔑 Jetzt
    anmelden". Kein MQTT-Broker nötig. Nur wenn in Valetudo der Zugangsschutz eingeschaltet ist, auch Benutzername und
    Passwort eintragen — die muss RoboHub dann im Konto behalten, weil Valetudo sie bei jeder Anfrage verlangt.
+   **Neato mit OpenNeato** (lokal): Hersteller „Neato Botvac D3–D7 mit OpenNeato" wählen, IP-Adresse der Platine eintragen (am
+   besten im Router fest vergeben), „Übernehmen", „🔑 Jetzt anmelden". Kein Konto, kein Passwort.
    **STIHL iMOW**: Hersteller „STIHL iMOW" wählen, E-Mail und Passwort wie in der iMOW-App, anmelden. RoboHub
    erkennt selbst, ob es ein neuer (iMOW 5/6/7) oder ein älterer Mäher (RMI-Serie) ist.
    **AL-KO Robolinho**: Zuerst bei AL-KO den API-Zugang beantragen
@@ -345,6 +347,13 @@ nicht offiziell dokumentiert und kann sich ändern.
   Ein Roboter in der Station wird für die Abfrage nicht geweckt; schläft er, zeigt RoboHub „Ruht" mit aktuellem Akku.
   „Start" reinigt alle Räume der Karte mit Saugen und Wischen (App-Vorgabe) und geht nur aus der Station; aus der Pause
   setzt er fort. Ohne Kartenbild, Saug-/Wischeinstellungen, Stationsaufgaben und Verbrauchsteile.
+- **Neato mit OpenNeato** (seit 0.70.0): Botvac D3 bis D7 mit der freien Software
+  [OpenNeato](https://github.com/renjfk/OpenNeato) auf einer ESP32-Platine im Roboter, lokal über deren HTTP-Schnittstelle.
+  Zustand, Akku, Fehler, Hinweise, WLAN-Signal, Start/Pause/Stopp/Station/Orten, Saugstufe (Eco/Standard/Intensiv), Verhalten
+  bei vollem Behälter, Fläche und Dauer der letzten Reinigung. Die Karte zeigt die überfahrene Fläche, keinen Grundriss; Räume
+  und Verschleißzähler liefert OpenNeato nicht. OpenNeato hat keinen Zugangsschutz: Jeder im Heimnetz kann den Roboter steuern,
+  die Platine gehört nicht ins Internet. An einem Botvac D7 Connected (OpenNeato 0.15) sind Auslesen und Karte geprüft,
+  Befehle und eine Reinigungsfahrt noch nicht.
 - **Valetudo** (seit 0.49.0): freie Firmware für Saugroboter (Dreame, Roborock, Viomi …), lokal über Valetudos
   HTTP-Schnittstelle. Zustand, Akku, Station, Fehler, Saugstufe/Wassermenge/Modus, Verbrauchsteile (Prozent aus der
   Lebensdauer, die Valetudo meldet), Statistik, Räume mit Wahl, Orten, Karte mit Live-Weg und Roboter. Seit 0.52.0
@@ -402,7 +411,7 @@ der Kärcher-Treiber [lafriks/python-karcher](https://github.com/lafriks/python-
 der Indego-Treiber
 [sander1988/pyIndego](https://github.com/sander1988/pyIndego) (MIT) und [sander1988/Indego](https://github.com/sander1988/Indego)
 (Apache-2.0), der Narwal-Treiber [sjmotew/NarwalIntegration](https://github.com/sjmotew/NarwalIntegration) (MIT), der Valetudo-Treiber
-[Hypfer/Valetudo](https://github.com/Hypfer/Valetudo) (Apache-2.0, REST-Schnittstelle und Kartenformat);
+[Hypfer/Valetudo](https://github.com/Hypfer/Valetudo) (Apache-2.0, REST-Schnittstelle und Kartenformat), der OpenNeato-Treiber [renjfk/OpenNeato](https://github.com/renjfk/OpenNeato) (MIT);
 die Anleitung mit der Entwicklerkonsole stammt aus
 [ioBroker.boschindego](https://github.com/iobroker-community-adapters/ioBroker.boschindego) (MIT).
 

@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.70.0 (23.12.2026)
+
+- **Neuer Hersteller: Neato Botvac D3–D7 mit OpenNeato** (Dietmars Auftrag, Botvac D7 Connected „Barny I“): Treiber
+  `libs/RoboHubOpenNeato.php` nach OpenNeato v0.15 (MIT), lokal per HTTP ohne Anmeldung. Zustand, Akku, Fehler (deutsch),
+  Hinweise, Start/Pause/Stopp/Station/Orten, Saugstufe, Behälter voll, letzte Reinigung, Karte der überfahrenen Fläche mit
+  Live-Weg. Für schwaches WLAN: Lesen einmal wiederholt, Zusatzwerte enden beim ersten Aussetzer, Befehle nie wiederholt.
+  Prüfstand + Gegenproben. Am echten D7 Auslesen und Karte geprüft (nur lesend), Befehle und Reinigungsfahrt noch nicht.
+
 ## 0.69.5 (22.12.2026)
 
 - **Dreame/MOVA: Puffer der Hindernisfotos** (Forum power1625 144636/275, L10s): „Buffer 'HindernisVoll' is over 256kB“ bei jedem

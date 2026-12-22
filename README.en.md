@@ -14,7 +14,7 @@ Instance names and variable idents stay German in both languages.
 
 Robot vacuums, mopping robots and robot mowers in Symcon — built vendor-neutral, currently with
 **Dreame** and **MOVA** (apps "Dreamehome" and "MOVAhome"), **Roborock** (app "Roborock", older models also from the app "Mi Home"),
-**Ecovacs** Deebot and GOAT (app "Ecovacs Home"), **Vorwerk Kobold** VR200/VR300 (app "MyKobold"), **Miele Scout** (official API), **Kärcher** RCV/RCF/RVC (app "Kärcher Home Robots"), **Eufy** RoboVac/Omni (app "Eufy Clean"/"Eufy"), **iRobot** Roomba/Braava, **Narwal** Flow/Freo and robot vacuums running **Valetudo** (all local, without cloud), **Husqvarna Automower** and **GARDENA smart system** (each via the official API), as well as
+**Ecovacs** Deebot and GOAT (app "Ecovacs Home"), **Vorwerk Kobold** VR200/VR300 (app "MyKobold"), **Miele Scout** (official API), **Kärcher** RCV/RCF/RVC (app "Kärcher Home Robots"), **Eufy** RoboVac/Omni (app "Eufy Clean"/"Eufy"), **iRobot** Roomba/Braava, **Narwal** Flow/Freo, robot vacuums running **Valetudo** and **Neato** Botvac D3–D7 with **OpenNeato** (all local, without cloud), **Husqvarna Automower** and **GARDENA smart system** (each via the official API), as well as
 the robot mowers from **Worx** (Landroid), **Kress**, **LandXcape**, **Ferrex**, **Segway Navimow**, **Bosch Indego**, **STIHL iMOW** and **AL-KO Robolinho** — each via the
 vendor cloud.
 
@@ -85,6 +85,8 @@ scripts or visualization.
    "🔑 Sign in now" (the code is only valid for a few minutes).
    **Narwal** (local): choose vendor "Narwal", enter the IP address of the robot (ideally fixed in your
    router), "Apply", "🔑 Sign in now". No account, no password. For further Narwal robots do the same with their IP.
+   **Neato with OpenNeato** (local): choose vendor "Neato Botvac D3–D7 with OpenNeato", enter the IP address of the board
+   (ideally fixed in your router), "Apply", "🔑 Sign in now". No account, no password.
    **Valetudo** (local): choose vendor "Valetudo", enter the IP address of the robot, "Apply", "🔑 Sign in now". No MQTT
    broker needed. Only if access protection is switched on in Valetudo, also enter user name and password — RoboHub then
    has to keep them in the account because Valetudo requires them with every request.
@@ -344,6 +346,13 @@ not officially documented and may change.
   A robot in the station is not woken up for polling; if it is asleep, RoboHub shows "Sleeping" with the current battery level.
   "Start" cleans all rooms of the map with vacuuming and mopping (app default) and only works from the station; from a pause
   it resumes. No map image, vacuum/mop settings, station tasks or consumables.
+- **Neato with OpenNeato** (since 0.70.0): Botvac D3 to D7 with the free software
+  [OpenNeato](https://github.com/renjfk/OpenNeato) on an ESP32 board inside the robot, locally via its HTTP interface. State,
+  battery, errors, notices, Wi-Fi signal, start/pause/stop/dock/locate, suction level (eco/standard/intensive), behaviour when
+  the bin is full, area and duration of the last cleaning. The map shows the area driven over, not a floor plan; OpenNeato
+  delivers neither rooms nor wear counters. OpenNeato has no access protection: anyone in your home network can control the
+  robot, so do not expose the board to the internet. Reading and map are checked on a Botvac D7 Connected (OpenNeato 0.15),
+  commands and a cleaning run are not yet.
 - **Valetudo** (since 0.49.0): free firmware for robot vacuums (Dreame, Roborock, Viomi …), locally via Valetudo's HTTP
   interface. State, battery, dock, errors, suction level/water/mode, consumables (percent from the lifetime Valetudo
   reports), statistics, rooms with options, locate, map with live path and robot. Since 0.52.0 station tasks (empty
@@ -401,7 +410,7 @@ the Kärcher driver [lafriks/python-karcher](https://github.com/lafriks/python-k
 the Indego driver
 [sander1988/pyIndego](https://github.com/sander1988/pyIndego) (MIT) and [sander1988/Indego](https://github.com/sander1988/Indego)
 (Apache-2.0), the Narwal driver [sjmotew/NarwalIntegration](https://github.com/sjmotew/NarwalIntegration) (MIT), the Valetudo driver
-[Hypfer/Valetudo](https://github.com/Hypfer/Valetudo) (Apache-2.0, REST interface and map format);
+[Hypfer/Valetudo](https://github.com/Hypfer/Valetudo) (Apache-2.0, REST interface and map format), the OpenNeato driver [renjfk/OpenNeato](https://github.com/renjfk/OpenNeato) (MIT);
 the instructions using the developer console come from
 [ioBroker.boschindego](https://github.com/iobroker-community-adapters/ioBroker.boschindego) (MIT).
 

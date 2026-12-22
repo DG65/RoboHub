@@ -100,6 +100,19 @@
 - **MC_DeleteModule/CreateModule für RoboHub hat Symcon ~5 min komplett neu starten lassen**
   (Port 3777 zu); Attribute/Anmeldungen blieben dabei erhalten. Nicht leichtfertig wiederholen.
 
+## OpenNeato (0.70.0)
+
+- Neato Botvac D3–D7 mit ESP32-Platine (renjfk/OpenNeato, MIT). Dietmars „Barny I“ = Botvac D7 Connected, OpenNeato 0.15.
+  `koppeln()` prüft `/api/firmware/version` → `name` = „OpenNeato“; Kennung aus der Seriennummer. Kein Zugangsschutz.
+- **Start nie ohne vorheriges `/api/state`:** OpenNeato setzt eine Pause nur fort, wenn sein `stateCache` den Zustand kennt,
+  sonst beginnt `action=house` von vorn. Pflichtwerte state/charger/error/user-settings (ohne Einstellungen fiele die Auswahl
+  „Saugstufe“ bis zum nächsten Abruf weg), Rest sind Zusatzwerte.
+- Eco/Intensiv sind zwei getrennte Schalter (`EcoMode`/`IntenseClean`, Werte ON/OFF). Orten = Ton 19 (SOUND_ALERT).
+- Karte = überfahrene Fläche aus `/api/history/<Datei>` (JSON-Zeilen, x/y m, t °). Ohne Station: Startpunkt ist nicht sicher
+  die Station. `Flaeche`/`Dauer` = letzte abgeschlossene Reinigung (house/spot), Handfahrten zählen nicht.
+- **Live 23.12.2026 (nur lesend, per CLI):** alle neun Abfragen in 0,7 s bei −84 dBm, Karte der Handfahrt richtig gezeichnet.
+  **Offen:** alle Befehle, Zustände während einer Fahrt, Kartenrichtung gegen die echte Wohnung, Dateigröße bei langer Fahrt.
+
 ## Umfrage zur Kachel (0.59.3)
 
 - `$ROBOHUB_UMFRAGE` im Formular-Trait (url, bis, id). `robohubUmfrage()` → Kachel (`umfrage`), Formular (`formUmfrageHinweis`,
