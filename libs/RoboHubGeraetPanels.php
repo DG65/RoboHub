@@ -241,6 +241,23 @@ trait RoboHubGeraetPanels
         return ['type' => 'ExpansionPanel', 'expanded' => false, 'caption' => '🔧  Reset consumables', 'items' => $items];
     }
 
+    /** Nur bei OpenNeato: Die Variable „Firmware-Update" gibt es sonst nicht. */
+    private function firmwarePanel(): ?array
+    {
+        $stand = (string)$this->wert('FirmwareUpdate');
+        if ($stand === '') {
+            return null;
+        }
+        $neu = $stand !== RoboHubText::t('up to date');
+        return ['type' => 'ExpansionPanel', 'expanded' => $neu, 'caption' => '⬆️  Firmware (OpenNeato)', 'items' => [
+            ['type' => 'Label', 'caption' => RoboHubText::t('Installed: %s — %s', (string)$this->wert('Firmware'), $stand)],
+            ['type' => 'Label', 'caption' => 'RoboHub downloads the version published by the OpenNeato project from GitHub, checks it against the published checksum and transfers it to the board. If the transfer breaks off, the previous version keeps running. Your settings stay. The robot must stand idle in its dock.'],
+            ['type' => 'Button', 'caption' => '⬆️ Install update now', 'enabled' => $neu, 'width' => '420px',
+                'confirm' => 'Install the new OpenNeato version now? This takes 1 to 5 minutes; the robot cannot be controlled during that time.',
+                'onClick' => 'echo ROBO_FirmwareAktualisieren($id);'],
+        ]];
+    }
+
     private function technikPanel(): array
     {
         // GeraetID/Modell/Klasse bleiben Properties (der Konfigurator setzt

@@ -200,6 +200,7 @@ ROBO_Absaugen($id);             // Station: nur, wenn der Roboter es kann (bishe
 ROBO_MoppWaschen($id);
 ROBO_MoppTrocknen($id);
 ROBO_StationsaufgabeBeenden($id); // laufendes Waschen bzw. Trocknen beenden
+ROBO_FirmwareAktualisieren($id);    // neueste OpenNeato-Version aufspielen (nur Neato, nur in der Station)
 ROBO_StationsfehlerBeheben($id);    // Stationsfehler quittieren wie „Erledigt“ in der App (Roborock)
 ROBO_MeldungTesten($id);        // Probemeldung an die eingetragenen Meldeziele
 ROBO_RaeumeReinigen($id, "3,5"); // Raum-IDs zeigt das Formular
@@ -351,7 +352,9 @@ nicht offiziell dokumentiert und kann sich ändern.
   [OpenNeato](https://github.com/renjfk/OpenNeato) auf einer ESP32-Platine im Roboter, lokal über deren HTTP-Schnittstelle.
   Zustand, Akku, Fehler, Hinweise, WLAN-Signal, Start/Pause/Stopp/Station/Orten, Saugstufe (Eco/Standard/Intensiv), Fahrstil,
   Kanten-Reinigung, Verhalten bei vollem Behälter, Töne und Standby-Leuchten, Fläche und Dauer der letzten Reinigung. Die Karte zeigt die überfahrene Fläche, keinen Grundriss; Räume
-  und Verschleißzähler liefert OpenNeato nicht. OpenNeato hat keinen Zugangsschutz: Jeder im Heimnetz kann den Roboter steuern,
+  und Verschleißzähler liefert OpenNeato nicht. RoboHub sieht
+  einmal täglich auf GitHub nach einer neueren OpenNeato-Version (abschaltbar im Konto) und spielt sie per Klick im Formular des
+  Roboters auf. OpenNeato hat keinen Zugangsschutz: Jeder im Heimnetz kann den Roboter steuern,
   die Platine gehört nicht ins Internet. An einem Botvac D7 Connected (OpenNeato 0.15) sind Auslesen, Karte,
   Pause und Fortsetzen geprüft, die übrigen Befehle und das Ändern der Einstellungen noch nicht.
 - **Valetudo** (seit 0.49.0): freie Firmware für Saugroboter (Dreame, Roborock, Viomi …), lokal über Valetudos

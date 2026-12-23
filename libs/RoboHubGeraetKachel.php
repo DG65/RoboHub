@@ -104,6 +104,10 @@ trait RoboHubGeraetKachel
         if ($sf !== '') {
             $hinweise[] = '⚠️ ' . RoboHubText::wert(RoboHubModell::FELDER['Stationsfehler'][0]) . ': ' . $sf;
         }
+        $update = $this->wert('FirmwareUpdate');
+        if (is_string($update) && $update !== '' && $update !== RoboHubText::t('up to date')) {
+            $hinweise[] = '⬆️ ' . RoboHubText::wert(RoboHubModell::FELDER['FirmwareUpdate'][0]) . ': ' . $update;
+        }
         $meldung = $this->wert('Meldung');
         if (is_string($meldung) && $meldung !== '') {
             $hinweise[] = 'ℹ️ ' . $meldung;

@@ -25,7 +25,7 @@ require_once __DIR__ . '/RoboHubKartenbild.php';
 // auf der Karte (der Startpunkt ist nicht sicher die Station).
 // ===========================================================================
 
-class RoboHubOpenNeato extends RoboHubTreiberBasis implements RoboHubBefehlsumfang
+class RoboHubOpenNeato extends RoboHubTreiberBasis implements RoboHubBefehlsumfang, RoboHubFirmwarePruefung
 {
     protected const HTTP_ZEIT = 15;
     protected const HTTP_VERBINDEN = 5;
@@ -429,6 +429,9 @@ class RoboHubOpenNeato extends RoboHubTreiberBasis implements RoboHubBefehlsumfa
             $this->sende($host, '/api/sound', ['id' => self::TON_ORTEN]);
             return RoboHubText::t('Command "%s" sent.', RoboHubText::wert('Locate'));
         }
+        if ($befehl === 'firmware') {
+            return $this->firmwareAufspielen($host, !empty($parameter['erneut']));
+        }
         if ($befehl === 'setze') {
             $feld = (string)($parameter['feld'] ?? '');
             $wert = (int)($parameter['wert'] ?? -1);
@@ -466,6 +469,135 @@ class RoboHubOpenNeato extends RoboHubTreiberBasis implements RoboHubBefehlsumfa
     public function zuruecksetzen(array $buendel, array $geraet, string $teil): string
     {
         throw new RoboHubFehler(RoboHubText::t('OpenNeato does not report any wear counters — nothing to reset.'));
+    }
+
+    // =================================================================
+    // Firmware der Platine: neueste Veröffentlichung auf GitHub
+    // =================================================================
+
+    private const VEROEFFENTLICHUNG = 'https://api.github.com/repos/renjfk/OpenNeato/releases/latest';
+
+    /** „latest" enthält keine Vorabversionen. OpenNeato prüft selbst nur im Browser, solange seine Seite offen ist (update.ts). */
+    public function neuesteFirmware(): string
+    {
+        [$status, $text] = $this->http('GET', self::VEROEFFENTLICHUNG, ['Accept: application/vnd.github+json', 'User-Agent: RoboHub'], null);
+        $this->dbg('HTTP', 'OpenNeato-Veröffentlichung → ' . $status);
+        $version = $status === 200 ? self::versionKern((string)(json_decode($text, true)['tag_name'] ?? '')) : '';
+        if ($version === '') {
+            throw new RoboHubFehler(RoboHubText::t('OpenNeato version on GitHub cannot be read (HTTP %s).', $status));
+        }
+        return $version;
+    }
+
+    public function firmwareHinweis(array $daten, string $neueste): ?string
+    {
+        $jetzt = self::versionKern((string)($daten['roh']['properties']['firmware']['version'] ?? ''));
+        if ($jetzt === '' || $jetzt === '0.0' || $neueste === '') {     // 0.0 = selbst gebaut
+            return null;
+        }
+        return version_compare($neueste, $jetzt, '>') ? RoboHubText::t('OpenNeato %s available', $neueste) : RoboHubText::t('up to date');
+    }
+
+    private const DATEIEN = 'https://github.com/renjfk/OpenNeato/releases/download/';
+    /** Chip laut Platine => [Chip-Nummer im Kopf der Firmware (Byte 12), Datei]. */
+    private const CHIPS = [
+        'ESP32'    => [0, 'openneato-esp32-firmware.bin'],
+        'ESP32-C3' => [5, 'openneato-esp32-c3-firmware.bin'],
+        'ESP32-S3' => [9, 'openneato-esp32-s3-firmware.bin'],
+    ];
+    /** Seeed XIAO meldet auch „ESP32-C3", hat aber andere Anschlüsse voreingestellt (config.h: TX 21, RX 20). */
+    private const XIAO = ['openneato-seeed-xiao-esp32c3-firmware.bin', 21, 20];
+
+    /**
+     * Neueste Veröffentlichung laden, prüfen (SHA-256 aus checksums.txt, Chip) und wie die OpenNeato-Seite hochladen.
+     * Die Platine hat zwei Speicherplätze und schaltet erst nach geprüfter MD5 um: Ein Abbruch lässt die alte Version stehen.
+     */
+    private function firmwareAufspielen(string $host, bool $erneut): string
+    {
+        $platine = $this->hole($host, '/api/firmware/version');
+        $alt = self::versionKern((string)($platine['version'] ?? ''));
+        $neu = $this->neuesteFirmware();
+        if (!$erneut && ($alt === '' || version_compare($neu, $alt, '<='))) {
+            return RoboHubText::t('ℹ️ OpenNeato %s is already up to date.', $alt !== '' ? $alt : '?');
+        }
+        $ui = (string)($this->hole($host, '/api/state')['uiState'] ?? '');
+        $lader = $this->hole($host, '/api/charger');
+        if (empty($lader['extPwrPresent']) || preg_match('/_(IDLE|STANDBY)$/', $ui) !== 1) {
+            throw new RoboHubFehler(RoboHubText::t('Firmware update only while the robot stands idle in its dock.'));
+        }
+        [$chipNr, $datei] = self::CHIPS[(string)($platine['chip'] ?? '')] ?? [null, ''];
+        if ($chipNr === null) {
+            throw new RoboHubFehler(RoboHubText::t('No OpenNeato firmware known for this board (%s).', (string)($platine['chip'] ?? '?')));
+        }
+        $e = $this->hole($host, '/api/settings');
+        if ($chipNr === 5 && [(int)($e['uartTxPin'] ?? 0), (int)($e['uartRxPin'] ?? 0)] === [self::XIAO[1], self::XIAO[2]]) {
+            $datei = self::XIAO[0];
+        }
+        $summen = $this->ladeDatei(self::DATEIEN . 'v' . $neu . '/checksums.txt');
+        $soll = preg_match('/^([0-9a-f]{64})\s+' . preg_quote($datei, '/') . '\s*$/mi', $summen, $m) ? strtolower($m[1]) : '';
+        $bin = $this->ladeDatei(self::DATEIEN . 'v' . $neu . '/' . $datei);
+        // 0xE9 = Kopf jeder ESP-Firmware.
+        if ($soll === '' || !hash_equals($soll, hash('sha256', $bin)) || strlen($bin) < 100000 || $bin[0] !== "\xE9" || ord($bin[12]) !== $chipNr) {
+            throw new RoboHubFehler(RoboHubText::t('The downloaded OpenNeato firmware failed the check — nothing was installed.'));
+        }
+        $this->dbg('Firmware', $datei . ' ' . strlen($bin) . ' Bytes geprüft, wird hochgeladen.');
+        [$status, $text] = $this->ladeHoch('http://' . $host . '/api/firmware/update?hash=' . md5($bin), $datei, $bin);
+        $this->dbg('Firmware', 'Hochladen → ' . $status . ' ' . substr($text, 0, 200));
+        if ($status >= 400) {
+            $this->pruefe($status, $text, $host);
+        }
+        // Auch ohne Antwort (schwaches WLAN) nachsehen: Entscheidend ist, welche Version nach dem Neustart läuft.
+        for ($i = 0; $i < 12; $i++) {
+            $this->warte(5);
+            [$s, $t] = $this->http('GET', 'http://' . $host . '/api/firmware/version', ['Accept: application/json'], null);
+            $jetzt = $s === 200 ? self::versionKern((string)(json_decode($t, true)['version'] ?? '')) : '';
+            if ($jetzt === $neu && ($status === 200 || $alt !== $neu)) {
+                return RoboHubText::t('✅ OpenNeato %s is installed and running.', $neu);
+            }
+            if ($jetzt !== '' && $status !== 200) {
+                break;
+            }
+        }
+        throw new RoboHubFehler($jetzt !== ''
+            ? RoboHubText::t('The upload did not get through (Wi-Fi?) — OpenNeato %s is still running. Please try again.', $jetzt)
+            : RoboHubText::t('OpenNeato does not answer after the update yet. Please check its page in the browser in a few minutes.'));
+    }
+
+    /** Datei von GitHub; folgt der Weiterleitung auf GitHubs Dateiserver, nur über HTTPS. */
+    protected function ladeDatei(string $url): string
+    {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_USERAGENT => 'RoboHub',
+            CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 90]);
+        $inhalt = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        if ($inhalt === false || $status !== 200) {
+            throw new RoboHubFehler(RoboHubText::t('Download from GitHub failed (HTTP %s) — nothing was installed.', $status));
+        }
+        return (string)$inhalt;
+    }
+
+    /** Wie das Dateifeld der OpenNeato-Seite (multipart). Ohne „Expect", das der kleine Webserver nicht beantwortet. */
+    protected function ladeHoch(string $url, string $name, string $inhalt): array
+    {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_HTTPHEADER => ['Expect:'],
+            CURLOPT_POSTFIELDS => ['file' => new CURLStringFile($inhalt, $name, 'application/octet-stream')],
+            CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 240]);
+        $text = curl_exec($ch);
+        return $text === false ? [0, curl_error($ch)] : [(int)curl_getinfo($ch, CURLINFO_HTTP_CODE), (string)$text];
+    }
+
+    protected function warte(int $sekunden): void
+    {
+        sleep($sekunden);
+    }
+
+    /** „v0.15-pr220.10c2046" → „0.15" (wie update.ts). */
+    private static function versionKern(string $version): string
+    {
+        return preg_match('/^v?(\d+(?:\.\d+)+)(?:-.*)?$/', trim($version), $m) ? $m[1] : '';
     }
 
     // =================================================================

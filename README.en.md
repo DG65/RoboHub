@@ -201,6 +201,7 @@ ROBO_Absaugen($id);             // station: only if the robot can do it (so far 
 ROBO_MoppWaschen($id);
 ROBO_MoppTrocknen($id);
 ROBO_StationsaufgabeBeenden($id); // stop washing or drying
+ROBO_FirmwareAktualisieren($id);    // install the latest OpenNeato version (Neato only, only in the dock)
 ROBO_StationsfehlerBeheben($id);    // clear the station error like "Resolved" in the app (Roborock)
 ROBO_MeldungTesten($id);        // test notification to the entered targets
 ROBO_RaeumeReinigen($id, "3,5"); // room IDs are shown in the form
@@ -350,7 +351,9 @@ not officially documented and may change.
   [OpenNeato](https://github.com/renjfk/OpenNeato) on an ESP32 board inside the robot, locally via its HTTP interface. State,
   battery, errors, notices, Wi-Fi signal, start/pause/stop/dock/locate, suction level (eco/standard/intensive), driving style,
   edge cleaning, behaviour when the bin is full, sounds and standby lights, area and duration of the last cleaning. The map shows the area driven over, not a floor plan; OpenNeato
-  delivers neither rooms nor wear counters. OpenNeato has no access protection: anyone in your home network can control the
+  delivers neither rooms nor wear counters. RoboHub checks
+  GitHub once a day for a newer OpenNeato version (can be switched off in the account) and installs it with a click in the robot
+  form. OpenNeato has no access protection: anyone in your home network can control the
   robot, so do not expose the board to the internet. Reading, map, pause and resume are checked on a Botvac D7 Connected
   (OpenNeato 0.15), the other commands and changing the settings are not yet.
 - **Valetudo** (since 0.49.0): free firmware for robot vacuums (Dreame, Roborock, Viomi …), locally via Valetudo's HTTP

@@ -136,6 +136,8 @@ class RoboHubKonto extends IPSModule
         $this->RegisterAttributeString('ElternWurzel', '');   // md5 der eingetragenen Wurzel (Hersteller-Wechsel)
         $this->RegisterAttributeInteger('WsFehler', 0);
         $this->RegisterPropertyBoolean('Echtzeit', true);
+        $this->RegisterPropertyBoolean('FirmwarePruefen', true);    // nur OpenNeato
+        $this->RegisterAttributeString('FirmwareStand', '{}');      // ['hersteller', 'version', 'naechste' => Zeit]
         $this->RegisterTimer('MqttPing', 0, 'ROBOHUB_MqttPing($_IPS[\'TARGET\']);');
         $this->RequireParent(self::CLIENT_SOCKET);
         $this->registerFormAttributes();
@@ -1563,6 +1565,9 @@ class RoboHubKonto extends IPSModule
         // Welche Grundbefehle das Gerät kennt (Befehl-Variable und Kachel zeigen nur diese).
         $daten['befehle'] = $treiber instanceof RoboHubBefehlsumfang ? array_values($treiber->befehlsumfang($buendel, $geraet)) : RoboHubModell::BEFEHLE_GRUND;
         $this->schnappschussMerken($did, (string)($geraet['modell'] ?? ''), (array)($daten['roh']['properties'] ?? []));
+        if ($treiber instanceof RoboHubFirmwarePruefung) {
+            $daten['werte']['FirmwareUpdate'] = $this->ReadPropertyBoolean('FirmwarePruefen') ? $treiber->firmwareHinweis($daten, $this->neuesteFirmware($treiber)) : '';
+        }
 
         $ok = (array)($daten['bloecke']['ok'] ?? []);
         $fehl = (array)($daten['bloecke']['fehl'] ?? []);
@@ -1583,6 +1588,28 @@ class RoboHubKonto extends IPSModule
             $this->WriteAttributeString('BlockSperre', (string)json_encode($sperre));
         }
         return $daten;
+    }
+
+    /** Neueste Firmware: höchstens einmal am Tag nachsehen, nach einem Fehlschlag in 6 h wieder. '' = noch unbekannt. */
+    private function neuesteFirmware(RoboHubFirmwarePruefung $treiber): string
+    {
+        $hersteller = $this->ReadPropertyString('Hersteller');
+        $stand = json_decode((string)$this->ReadAttributeString('FirmwareStand'), true) ?: [];
+        if (($stand['hersteller'] ?? '') !== $hersteller) {
+            $stand = ['hersteller' => $hersteller, 'version' => '', 'naechste' => 0];
+        }
+        if ((int)$stand['naechste'] <= time()) {
+            try {
+                $stand['version'] = $treiber->neuesteFirmware();
+                $stand['naechste'] = time() + 86400;
+            } catch (RoboHubFehler $e) {
+                // Kein Fehler des Roboters: letzter bekannter Stand bleibt.
+                $stand['naechste'] = time() + 6 * 3600;
+                $this->SendDebug('Firmware', $e->getMessage(), 0);
+            }
+            $this->WriteAttributeString('FirmwareStand', (string)json_encode($stand));
+        }
+        return (string)$stand['version'];
     }
 
     private function verarbeiteFehler(RoboHubFehler $e): void
@@ -1774,6 +1801,7 @@ class RoboHubKonto extends IPSModule
                 ['type' => 'Label', 'visible' => $valetudo, 'caption' => 'Only if you switched on access protection (HTTP basic auth) in Valetudo: also enter its user name and password. Valetudo requires them with every request, so RoboHub has to keep both — stored in the account, never shown in the form, log or debug. Without access protection leave both fields empty.'],
                 ['type' => 'Label', 'visible' => $openneato, 'caption' => 'OpenNeato runs locally, without cloud and without password: the free software runs on a small ESP32 board inside the Neato Botvac D3 to D7. Enter the board\'s IP address (ideally fixed in your router), click "Apply", "🔑 Sign in now". For another robot do the same with its IP.'],
                 ['type' => 'Label', 'visible' => $openneato, 'caption' => 'Please note: OpenNeato has no access protection — anyone in your home network can control the robot. Do not make the board reachable from the internet.'],
+                ['type' => 'CheckBox', 'name' => 'FirmwarePruefen', 'visible' => $openneato, 'caption' => 'Check once a day on GitHub whether a newer OpenNeato version is available (installed only by a click in the robot form)'],
                 ['type' => 'Label', 'visible' => $lokal && !$narwal && !$valetudo && !$openneato, 'caption' => 'iRobot runs locally, without cloud: put the robot on its base, enter the IP address, click "Apply". Press "🔑 Sign in now" once (RoboHub searches for the robot). Then hold the HOME button on the robot for about 2 seconds until it plays tones, and immediately press "🔑 Sign in now" again. For another robot do the same with its IP.'],
                 ['type' => 'Label', 'visible' => $roborock && $this->ReadPropertyString('Hersteller') === 'vorwerk', 'caption' => 'Vorwerk signs in without a password: enter the e-mail of the MyKobold account, click "Apply", "📧 Request code", enter the code from the e-mail below, click "Apply", "🔑 Sign in now". Supported are Kobold VR200 and VR300; the VR7 uses a different cloud and does not work (yet). If a robot is added later, simply sign in again.'],
                 ['type' => 'Label', 'visible' => $xiaomi, 'caption' => 'Mi Home: preferably sign in without a password — "📱 Show QR code", scan it with the Mi Home app (profile → scan icon) and confirm there. Alternatively enter e-mail and password below and click "🔑 Sign in now"; if Xiaomi then sends a code by e-mail, enter it into the password field and sign in again. Afterwards only the access keys are stored, never the password.'],

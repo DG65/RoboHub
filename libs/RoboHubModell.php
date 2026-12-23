@@ -222,6 +222,7 @@ final class RoboHubModell
         'GesamtStrecke'      => ['Distance total', 2, ' km', 1, 73],
         'Messerlaufzeit'     => ['Blade run time total', 2, ' h', 1, 74],
         'Firmware'           => ['Firmware', 3, '', 0, 79],
+        'FirmwareUpdate'     => ['Firmware update', 3, '', 0, 78],
         // Einstellungen, die der Treiber unter 'schreibbar' als änderbar meldet.
         'NichtStoeren'       => ['Do not disturb', 0, '', 0, 90],
         'NichtStoerenVon'    => ['Do not disturb from', 3, '', 0, 91],
@@ -318,6 +319,16 @@ interface RoboHubBefehlsumfang
 {
     /** Befehlsnamen aus RoboHubModell::BEFEHLSNAMEN, die dieses Gerät kennt. */
     public function befehlsumfang(array $buendel, array $geraet): array;
+}
+
+/** Optional für Treiber, deren Software keinen eigenen Update-Hinweis liefert: neueste veröffentlichte Fassung nachsehen. */
+interface RoboHubFirmwarePruefung
+{
+    /** Neueste veröffentlichte Version, z. B. „0.15". */
+    public function neuesteFirmware(): string;
+
+    /** Text für die Variable „Firmware-Update"; null, wenn sich nichts vergleichen lässt. */
+    public function firmwareHinweis(array $daten, string $neueste): ?string;
 }
 
 final class RoboHubFehler extends Exception

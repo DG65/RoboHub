@@ -448,6 +448,12 @@ class RoboHubGeraet extends IPSModule
         return $this->befehlMitKachel('stationFehlerBeheben', []);
     }
 
+    /** ROBO_FirmwareAktualisieren($id): string — neueste OpenNeato-Version auf die Platine laden (nur in der Station, dauert 1–5 min). */
+    public function FirmwareAktualisieren(): string
+    {
+        return $this->befehlMitKachel('firmware', []);
+    }
+
     /**
      * ROBO_ProgrammStarten($id, int $programmID): string — ein in der Hersteller-App
      * angelegtes Programm (Roborock: „Routine") starten. IDs zeigt die Variable
@@ -1942,7 +1948,7 @@ class RoboHubGeraet extends IPSModule
     {
         return [
             'geraet' => $this->geraetPanel(), 'zeitplan' => $this->zeitplanPanel(), 'raum' => $this->raumPanel(),
-            'verbrauch' => $this->verbrauchPanel(), 'meldung' => $this->meldungPanel(), 'kachel' => $this->kachelPanel(), 'technik' => $this->technikPanel(),
+            'firmware' => $this->firmwarePanel(), 'verbrauch' => $this->verbrauchPanel(), 'meldung' => $this->meldungPanel(), 'kachel' => $this->kachelPanel(), 'technik' => $this->technikPanel(),
         ];
     }
 
