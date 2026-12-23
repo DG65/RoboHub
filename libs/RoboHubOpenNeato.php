@@ -39,7 +39,20 @@ class RoboHubOpenNeato extends RoboHubTreiberBasis implements RoboHubBefehlsumfa
     private const TON_ORTEN = 19;               // SOUND_ALERT
 
     public const SAUGSTUFEN = [0 => 'Eco', 1 => 'Standard', 2 => 'Intensive'];
-    private const BEHAELTER = [0 => 'Keep cleaning when full', 1 => 'Do not clean when full'];
+    /** navMode der Platine (settings_manager.cpp). Wirkt ab der nächsten Hausreinigung, ohne Neustart. */
+    private const FAHRSTILE = [0 => ['Normal', 'Normal'], 1 => ['Gentle', 'Extra careful'], 2 => ['Deep', 'Thorough'], 3 => ['Quick', 'Quick']];
+    /**
+     * Schalter am Roboter: Feld => [Schlüssel beim Lesen, Schlüssel beim Schreiben, Auswahl, umgekehrt].
+     * stealthLed ist umgekehrt: true = Leuchten aus (settings.tsx, neato_commands.cpp).
+     */
+    private const SCHALTER = [
+        'BehaelterVoll'   => ['binFullDetect', 'BinFullDetect', [0 => 'Keep cleaning when full', 1 => 'Do not clean when full'], false],
+        'Kantenreinigung' => ['wallEnable', 'WallEnable', [0 => 'Off', 1 => 'On'], false],
+        'Tastentoene'     => ['buttonClick', 'ButtonClick', [0 => 'Off', 1 => 'On'], false],
+        'Melodien'        => ['melodies', 'Melodies', [0 => 'Off', 1 => 'On'], false],
+        'Warntoene'       => ['warnings', 'Warnings', [0 => 'Off', 1 => 'On'], false],
+        'StandbyLeds'     => ['stealthLed', 'StealthLED', [0 => 'Off', 1 => 'On'], true],
+    ];
 
     // =================================================================
     // Koppeln
@@ -136,12 +149,15 @@ class RoboHubOpenNeato extends RoboHubTreiberBasis implements RoboHubBefehlsumfa
             $p[$teil] = $this->hole((string)$r['host'], '/api/' . $pfad);
         }
         // Zusatzwerte: beim ersten Aussetzer aufhören, statt den Abruf bei schlechtem WLAN in die Länge zu ziehen.
-        foreach (['akku' => 'analog', 'laufzeit' => 'warranty', 'platine' => 'system', 'firmware' => 'firmware/version', 'verlauf' => 'history'] as $teil => $pfad) {
+        foreach (['fahrstil' => 'settings', 'akku' => 'analog', 'laufzeit' => 'warranty', 'platine' => 'system', 'firmware' => 'firmware/version', 'verlauf' => 'history'] as $teil => $pfad) {
             if (microtime(true) - $beginn > self::ZUSATZ_BIS_S) {
                 break;
             }
             try {
                 $p[$teil] = $this->hole((string)$r['host'], '/api/' . $pfad, 1);
+                if ($teil === 'fahrstil') {
+                    $p[$teil] = $p[$teil]['navMode'] ?? null;       // der Rest (u. a. ntfy-Thema) gehört nicht in Diagnose und Meldungen
+                }
             } catch (RoboHubFehler $e) {
                 $this->dbg('Zusatzwerte', $pfad . ': ' . $e->getMessage());
                 if ($e->geraetOffline) {
@@ -191,9 +207,17 @@ class RoboHubOpenNeato extends RoboHubTreiberBasis implements RoboHubBefehlsumfa
             $optionen['Saugstufe'] = self::SAUGSTUFEN;
             $w['Saugstufe'] = $e['intenseClean'] ? 2 : ($e['ecoMode'] ? 0 : 1);
         }
-        if (isset($e['binFullDetect'])) {
-            $optionen['BehaelterVoll'] = self::BEHAELTER;
-            $w['BehaelterVoll'] = $e['binFullDetect'] ? 1 : 0;
+        foreach (self::SCHALTER as $feld => [$lesen, , $auswahl, $umgekehrt]) {
+            if (isset($e[$lesen])) {
+                $optionen[$feld] = $auswahl;
+                $w[$feld] = (bool)$e[$lesen] !== $umgekehrt ? 1 : 0;
+            }
+        }
+        // Auswahl immer mitgeben: Fehlt der Zusatzwert in einem Abruf, bliebe die vorhandene Variable sonst unbedienbar.
+        $optionen['Fahrstil'] = array_column(self::FAHRSTILE, 1);
+        $stil = array_search($p['fahrstil'] ?? null, array_column(self::FAHRSTILE, 0), true);
+        if ($stil !== false) {
+            $w['Fahrstil'] = (int)$stil;
         }
 
         $spannung = $p['akku']['batteryVoltageV'] ?? $lader['vBattV'] ?? null;
@@ -408,15 +432,19 @@ class RoboHubOpenNeato extends RoboHubTreiberBasis implements RoboHubBefehlsumfa
         if ($befehl === 'setze') {
             $feld = (string)($parameter['feld'] ?? '');
             $wert = (int)($parameter['wert'] ?? -1);
-            $auswahl = ['Saugstufe' => self::SAUGSTUFEN, 'BehaelterVoll' => self::BEHAELTER][$feld] ?? null;
+            $auswahl = ['Saugstufe' => self::SAUGSTUFEN, 'Fahrstil' => array_column(self::FAHRSTILE, 1)][$feld] ?? self::SCHALTER[$feld][2] ?? null;
             if ($auswahl === null) {
                 throw new RoboHubFehler(RoboHubText::t('This setting cannot be changed on OpenNeato: %s', $feld));
             }
             if (!isset($auswahl[$wert])) {
                 throw new RoboHubFehler(RoboHubText::t('Invalid value for %s: %s', RoboHubText::wert(RoboHubModell::FELDER[$feld][0]), $wert));
             }
-            if ($feld === 'BehaelterVoll') {
-                $this->sende($host, '/api/user-settings', ['key' => 'BinFullDetect', 'value' => $wert === 1 ? 'ON' : 'OFF']);
+            if ($feld === 'Fahrstil') {
+                // Teiländerung: Die Platine schreibt nur die mitgeschickten Felder.
+                $this->sende($host, '/api/settings', [], 'PUT', (string)json_encode(['navMode' => self::FAHRSTILE[$wert][0]]));
+            } elseif (isset(self::SCHALTER[$feld])) {
+                [, $schluessel, , $umgekehrt] = self::SCHALTER[$feld];
+                $this->sende($host, '/api/user-settings', ['key' => $schluessel, 'value' => ($wert === 1) !== $umgekehrt ? 'ON' : 'OFF']);
             } else {
                 // Zwei Schalter am Roboter: erst den nicht gewünschten aus, dann den gewünschten an.
                 $soll = ['EcoMode' => $wert === 0, 'IntenseClean' => $wert === 2];
@@ -465,11 +493,12 @@ class RoboHubOpenNeato extends RoboHubTreiberBasis implements RoboHubBefehlsumfa
     }
 
     /** Befehl: genau ein Versuch — nach einem Zeitablauf ist offen, ob er ankam. */
-    private function sende(string $host, string $pfad, array $parameter): void
+    private function sende(string $host, string $pfad, array $parameter, string $methode = 'POST', string $inhalt = ''): void
     {
-        $adresse = $pfad . '?' . http_build_query($parameter);
-        [$status, $text] = $this->http('POST', 'http://' . $host . $adresse, ['Accept: application/json'], '');
-        $this->dbg('HTTP', 'POST ' . $adresse . ' → ' . $status);
+        $adresse = $pfad . ($parameter !== [] ? '?' . http_build_query($parameter) : '');
+        $kopf = array_merge(['Accept: application/json'], $inhalt !== '' ? ['Content-Type: application/json'] : []);
+        [$status, $text] = $this->http($methode, 'http://' . $host . $adresse, $kopf, $inhalt);
+        $this->dbg('HTTP', $methode . ' ' . $adresse . ' ' . $inhalt . ' → ' . $status);
         $this->pruefe($status, $text, $host);
     }
 

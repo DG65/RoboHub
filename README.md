@@ -349,11 +349,11 @@ nicht offiziell dokumentiert und kann sich ändern.
   setzt er fort. Ohne Kartenbild, Saug-/Wischeinstellungen, Stationsaufgaben und Verbrauchsteile.
 - **Neato mit OpenNeato** (seit 0.70.0): Botvac D3 bis D7 mit der freien Software
   [OpenNeato](https://github.com/renjfk/OpenNeato) auf einer ESP32-Platine im Roboter, lokal über deren HTTP-Schnittstelle.
-  Zustand, Akku, Fehler, Hinweise, WLAN-Signal, Start/Pause/Stopp/Station/Orten, Saugstufe (Eco/Standard/Intensiv), Verhalten
-  bei vollem Behälter, Fläche und Dauer der letzten Reinigung. Die Karte zeigt die überfahrene Fläche, keinen Grundriss; Räume
+  Zustand, Akku, Fehler, Hinweise, WLAN-Signal, Start/Pause/Stopp/Station/Orten, Saugstufe (Eco/Standard/Intensiv), Fahrstil,
+  Kanten-Reinigung, Verhalten bei vollem Behälter, Töne und Standby-Leuchten, Fläche und Dauer der letzten Reinigung. Die Karte zeigt die überfahrene Fläche, keinen Grundriss; Räume
   und Verschleißzähler liefert OpenNeato nicht. OpenNeato hat keinen Zugangsschutz: Jeder im Heimnetz kann den Roboter steuern,
-  die Platine gehört nicht ins Internet. An einem Botvac D7 Connected (OpenNeato 0.15) sind Auslesen und Karte geprüft,
-  Befehle und eine Reinigungsfahrt noch nicht.
+  die Platine gehört nicht ins Internet. An einem Botvac D7 Connected (OpenNeato 0.15) sind Auslesen, Karte,
+  Pause und Fortsetzen geprüft, die übrigen Befehle und das Ändern der Einstellungen noch nicht.
 - **Valetudo** (seit 0.49.0): freie Firmware für Saugroboter (Dreame, Roborock, Viomi …), lokal über Valetudos
   HTTP-Schnittstelle. Zustand, Akku, Station, Fehler, Saugstufe/Wassermenge/Modus, Verbrauchsteile (Prozent aus der
   Lebensdauer, die Valetudo meldet), Statistik, Räume mit Wahl, Orten, Karte mit Live-Weg und Roboter. Seit 0.52.0

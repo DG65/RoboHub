@@ -108,10 +108,14 @@
   sonst beginnt `action=house` von vorn. Pflichtwerte state/charger/error/user-settings (ohne Einstellungen fiele die Auswahl
   „Saugstufe“ bis zum nächsten Abruf weg), Rest sind Zusatzwerte.
 - Eco/Intensiv sind zwei getrennte Schalter (`EcoMode`/`IntenseClean`, Werte ON/OFF). Orten = Ton 19 (SOUND_ALERT).
+- Einstellungen: Tabelle `SCHALTER` (Robotertasten per `/api/user-settings`, `stealthLed` umgekehrt) und `Fahrstil` = `navMode`
+  per `PUT /api/settings` (Teiländerung). Aus `/api/settings` nur `navMode` übernehmen: Dort steht auch das ntfy-Thema.
+  `IntenseClean` heißt in der OpenNeato-Oberfläche „Double-pass“, in der API-Beschreibung „Maximum power“.
 - Karte = überfahrene Fläche aus `/api/history/<Datei>` (JSON-Zeilen, x/y m, t °). Ohne Station: Startpunkt ist nicht sicher
   die Station. `Flaeche`/`Dauer` = letzte abgeschlossene Reinigung (house/spot), Handfahrten zählen nicht.
 - **Live 23.12.2026 (nur lesend, per CLI):** alle neun Abfragen in 0,7 s bei −84 dBm, Karte der Handfahrt richtig gezeichnet.
-  **Offen:** alle Befehle, Zustände während einer Fahrt, Kartenrichtung gegen die echte Wohnung, Dateigröße bei langer Fahrt.
+  Fahrt am 23.12.2026: Zustände „Reinigt“/„Pausiert“, Pause und Fortsetzen über die Kachel bestätigt; in der Pause meldet er
+  `ST_F5_PickedUp`, ohne angehoben zu sein. **Offen:** Start aus der Station, Stopp, Station, Orten, Einstellungen schreiben, Kartenrichtung gegen die echte Wohnung, Dateigröße bei langer Fahrt.
 
 ## Umfrage zur Kachel (0.59.3)
 

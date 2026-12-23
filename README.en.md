@@ -348,11 +348,11 @@ not officially documented and may change.
   it resumes. No map image, vacuum/mop settings, station tasks or consumables.
 - **Neato with OpenNeato** (since 0.70.0): Botvac D3 to D7 with the free software
   [OpenNeato](https://github.com/renjfk/OpenNeato) on an ESP32 board inside the robot, locally via its HTTP interface. State,
-  battery, errors, notices, Wi-Fi signal, start/pause/stop/dock/locate, suction level (eco/standard/intensive), behaviour when
-  the bin is full, area and duration of the last cleaning. The map shows the area driven over, not a floor plan; OpenNeato
+  battery, errors, notices, Wi-Fi signal, start/pause/stop/dock/locate, suction level (eco/standard/intensive), driving style,
+  edge cleaning, behaviour when the bin is full, sounds and standby lights, area and duration of the last cleaning. The map shows the area driven over, not a floor plan; OpenNeato
   delivers neither rooms nor wear counters. OpenNeato has no access protection: anyone in your home network can control the
-  robot, so do not expose the board to the internet. Reading and map are checked on a Botvac D7 Connected (OpenNeato 0.15),
-  commands and a cleaning run are not yet.
+  robot, so do not expose the board to the internet. Reading, map, pause and resume are checked on a Botvac D7 Connected
+  (OpenNeato 0.15), the other commands and changing the settings are not yet.
 - **Valetudo** (since 0.49.0): free firmware for robot vacuums (Dreame, Roborock, Viomi …), locally via Valetudo's HTTP
   interface. State, battery, dock, errors, suction level/water/mode, consumables (percent from the lifetime Valetudo
   reports), statistics, rooms with options, locate, map with live path and robot. Since 0.52.0 station tasks (empty

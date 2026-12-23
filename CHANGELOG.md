@@ -2,8 +2,11 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
-## Nächstes Release (noch nicht veröffentlicht)
+## 0.70.2 (23.12.2026)
 
+- **OpenNeato: weitere Einstellungen** (Dietmars Hinweis): Fahrstil (Normal/Besonders vorsichtig/Gründlich/Schnell, `navMode` per
+  `PUT /api/settings`, wirkt ab der nächsten Reinigung), Kanten-Reinigung, Tastentöne, Melodien, Warntöne und Standby-Leuchten.
+  Fahrstil und Kanten stehen auch in der Kachel. Pause und Fortsetzen über die Kachel am 23.12.2026 an einem D7 bestätigt.
 - **Fix: Fehlermeldungen beim Modul-Update** („Kann Schnittstellen-Instanz nicht erstellen … InstanceInterface is not available“,
   auf Privat am 23.12.2026 je Roboter einmal): `ApplyChanges` des Roboters fragte sofort das Konto, das Symcon erst danach
   startet. Die Kontozuordnung läuft jetzt immer über den 15-Sekunden-Takt „Zuordnen“. Folgenlos für den Betrieb.

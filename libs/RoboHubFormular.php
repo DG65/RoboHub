@@ -26,6 +26,10 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.70.2' => [
+            '• New: Neato with OpenNeato – more settings: driving style (normal, extra careful, thorough, quick), edge cleaning, button sounds, melodies, warning sounds and standby lights. Driving style and edge cleaning are also on the tile.',
+            '• Fix: no more error messages in the log when the module is updated (one per robot, harmless).',
+        ],
         '0.70.1' => [
             '• Fix: Neato with OpenNeato – the cleaning map now always shows the driven path, not only during the run; before, it disappeared when the map was loaded again.',
         ],

@@ -194,6 +194,7 @@ final class RoboHubModell
         'Reinigungsroute'    => ['Cleaning route', 3, '', 0, 47],
         // 0.68.0 (Forum AKL 144636/254, MOVA P50 Ultra): Feuchtigkeit beim Wischen 1–32 (Dreame/MOVA 28.1).
         'Feuchtigkeit'       => ['Mop wetness', 3, '', 0, 48],
+        'Fahrstil'           => ['Driving style', 3, '', 0, 49],
         'Flaeche'            => ['Cleaned area', 1, ' m²', 0, 40],
         'Dauer'              => ['Cleaning time', 1, ' min', 0, 41],
         'Fortschritt'        => ['Progress', 1, ' %', 0, 42],
@@ -232,6 +233,11 @@ final class RoboHubModell
         'MoppTrocknenAuto'   => ['Dry mop automatically', 3, '', 0, 96],
         'Trockendauer'       => ['Mop drying time', 3, '', 0, 97],
         'Waschtemperatur'    => ['Mop wash temperature', 3, '', 0, 98],
+        // Töne und Leuchten am Roboter (OpenNeato).
+        'Tastentoene'        => ['Button sounds', 3, '', 0, 99],
+        'Melodien'           => ['Melodies', 3, '', 0, 100],
+        'Warntoene'          => ['Warning sounds', 3, '', 0, 101],
+        'StandbyLeds'        => ['Standby lights', 3, '', 0, 102],
     ];
 
     /** Zeitangabe „HH:MM" (00:00–23:59) für Nicht-stören-Zeiten. */

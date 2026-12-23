@@ -4,9 +4,9 @@
   "name": "RoboHub",
   "url": "https://github.com/DG65/RoboHub",
   "compatibility": {
-    "version": "9.0"
+    "version": "0.70.2"
   },
-  "version": "0.70.1",
-  "build": 192,
-  "date": 1797982877
+  "version": "0.70.2",
+  "build": 193,
+  "date": 1798026937
 }

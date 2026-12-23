@@ -22,7 +22,7 @@ class FakeOpenNeato extends RoboHubOpenNeato
         if ($status !== 200) {
             return [$status, $status === 0 ? 'Operation timed out' : '{"error":"robot busy"}'];
         }
-        if ($methode === 'POST') {
+        if ($methode === 'POST' || $methode === 'PUT') {
             return [200, '{"ok":true}'];
         }
         if (!array_key_exists($pfad, self::$antworten)) {
@@ -35,7 +35,7 @@ class FakeOpenNeato extends RoboHubOpenNeato
     /** Gesendete Befehle (POST) seit dem letzten Leeren. */
     public static function befehle(): array
     {
-        return array_values(array_map(function ($a) { return $a[1]; }, array_filter(self::$anfragen, function ($a) { return $a[0] === 'POST'; })));
+        return array_values(array_map(function ($a) { return $a[0] === 'PUT' ? 'PUT ' . $a[1] . ' ' . $a[2] : $a[1]; }, array_filter(self::$anfragen, function ($a) { return $a[0] !== 'GET'; })));
     }
 
     public static function gelesen(string $pfad): int
@@ -52,7 +52,9 @@ function openneatoAntworten(): array
         '/api/state' => ['uiState' => 'UIMGR_STATE_IDLE', 'robotState' => 'ST_C_Standby'],
         '/api/error' => ['hasError' => false, 'kind' => '', 'errorCode' => 200, 'errorMessage' => '', 'displayMessage' => ''],
         '/api/charger' => ['fuelPercent' => 83, 'chargingActive' => true, 'chargingEnabled' => true, 'extPwrPresent' => true, 'vBattV' => 16.77, 'vExtV' => 18.73],
-        '/api/user-settings' => ['buttonClick' => true, 'ecoMode' => false, 'intenseClean' => false, 'binFullDetect' => true, 'filterChange' => 43200],
+        '/api/user-settings' => ['buttonClick' => true, 'melodies' => false, 'warnings' => true, 'ecoMode' => false, 'intenseClean' => false, 'binFullDetect' => true,
+            'wallEnable' => true, 'wifi' => true, 'stealthLed' => false, 'filterChange' => 43200],
+        '/api/settings' => ['hostname' => 'Testneato', 'navMode' => 'Deep', 'ntfyTopic' => 'geheimes-thema', 'vacuumSpeed' => 80],
         '/api/analog' => ['batteryVoltageV' => 16.776, 'batteryCurrentMA' => 89, 'batteryTemperatureC' => 26.4, 'externalVoltageV' => 18.8],
         '/api/warranty' => ['cumulativeCleaningTimeSeconds' => 2061738, 'cumulativeBatteryCycles' => 22, 'validationCode' => 'x'],
         '/api/system' => ['rssi' => -84, 'uptime' => 1542726, 'time' => 1797980737],
@@ -227,6 +229,24 @@ check('Saugstufe Eco: erst Intensiv aus, dann Eco an', $onTut(function () use ($
 check('Saugstufe Standard: beide aus', $onTut(function () use ($onr) { $onr->RequestAction('Saugstufe', 1); })
     === ['/api/user-settings?key=EcoMode&value=OFF', '/api/user-settings?key=IntenseClean&value=OFF']);
 check('Behälter voll: weiter reinigen', $onTut(function () use ($onr) { $onr->RequestAction('BehaelterVoll', 0); }) === ['/api/user-settings?key=BinFullDetect&value=OFF']);
+check('Fahrstil, Kanten, Töne und Leuchten gelesen, alle bedienbar (Leuchten umgekehrt zu stealthLed)', $ov('Fahrstil') === 2 && $ov('Kantenreinigung') === 1 && $ov('Tastentoene') === 1
+    && $ov('Melodien') === 0 && $ov('Warntoene') === 1 && $ov('StandbyLeds') === 1 && $onOpt('Fahrstil') === [0 => 'Normal', 1 => 'Besonders vorsichtig', 2 => 'Gründlich', 3 => 'Schnell']
+    && array_filter(['Fahrstil', 'Kantenreinigung', 'Tastentoene', 'Melodien', 'Warntoene', 'StandbyLeds'], function ($i) { return variable(12950, $i)['action'] !== true; }) === [], json_encode([$ov('Fahrstil'), $ov('Melodien'), $ov('StandbyLeds')]));
+check('Fahrstil: PUT nur mit navMode', $onTut(function () use ($onr) { $onr->RequestAction('Fahrstil', 1); }) === ['PUT /api/settings {"navMode":"Gentle"}'], json_encode(FakeOpenNeato::befehle()));
+check('Schalter: Kanten, Tastentöne, Melodien, Warntöne; Leuchten aus = StealthLED ON', $onTut(function () use ($onr) {
+    foreach (['Kantenreinigung' => 0, 'Tastentoene' => 0, 'Melodien' => 1, 'Warntoene' => 0, 'StandbyLeds' => 0] as $i => $x) {
+        $onr->RequestAction($i, $x);
+    }
+}) === array_map(function ($x) { return '/api/user-settings?key=' . $x; }, ['WallEnable&value=OFF', 'ButtonClick&value=OFF', 'Melodies&value=ON', 'Warnings&value=OFF', 'StealthLED&value=ON']), json_encode(FakeOpenNeato::befehle()));
+$onDirekt = (new FakeOpenNeato())->zustand(json_decode($onk->ReadAttributeString('Buendel'), true), $ong[0]);
+check('ntfy-Thema der Platine steht weder in den Werten noch in den Rohdaten', $onDirekt['roh']['properties']['fahrstil'] === 'Deep' && strpos((string)json_encode($onDirekt), 'geheimes-thema') === false);
+FakeOpenNeato::$status = ['/api/settings' => [500]];
+$onr->Aktualisieren();
+check('Fahrstil einmal nicht lesbar: Wert bleibt und lässt sich weiter umstellen', $ov('Fahrstil') === 1
+    && $onTut(function () use ($onr) { $onr->RequestAction('Fahrstil', 3); }) === ['PUT /api/settings {"navMode":"Quick"}']);
+FakeOpenNeato::$status = [];
+$onKachel = json_encode((function () { return array_column(json_decode($this->kachelDaten(false, ''), true)['einstellungen'] ?? [], 'id'); })->call($onr));
+check('Kachel: Reinigungseinstellungen ja, Töne und Leuchten nein', strpos($onKachel, 'Fahrstil') !== false && strpos($onKachel, 'Kantenreinigung') !== false && strpos($onKachel, 'Melodien') === false, $onKachel);
 FakeOpenNeato::$status = ['/api/clean' => [0]];
 check('Befehl ohne Antwort: nur einmal gesendet, als Fehler gemeldet', $onTut(function () use ($onr, &$t) { $t = $onr->ZurStation(); }) === ['/api/clean?action=dock'] && strpos($t, '⛔') === 0, $t);
 FakeOpenNeato::$status = ['/api/clean' => [503]];
