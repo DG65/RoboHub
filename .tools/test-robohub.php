@@ -2803,6 +2803,7 @@ $news = (new ReflectionClass('RoboHubKonto'))->getStaticPropertyValue('ROBOHUB_N
 $keys = array_keys($news);
 usort($keys, 'version_compare');
 check('höchster News-Eintrag = library.json-Version', end($keys) === $lib['version']);
+check('library.json: Symcon-Mindestversion 9.0 (nicht mit der Modulversion überschrieben, 0.70.2)', ($lib['compatibility']['version'] ?? '') === '9.0', (string)($lib['compatibility']['version'] ?? ''));
 check('library.json nur Store-Felder', array_keys($lib) === ['id', 'author', 'name', 'url', 'compatibility', 'version', 'build', 'date']);
 
 abschnitt('Vertragshygiene');

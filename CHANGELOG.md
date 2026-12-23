@@ -8,6 +8,7 @@
   abschaltbar), Variable `FirmwareUpdate`, Hinweis in der Kachel. `ROBO_FirmwareAktualisieren` bzw. Knopf im Formular lädt die
   Datei der Bauart, prüft SHA-256 aus `checksums.txt` und die Chip-Nummer, lädt per `/api/firmware/update` hoch und bestätigt erst,
   wenn die neue Version läuft. Nur untätig in der Station. Prüfstand + Gegenproben; am 23.12.2026 an einem D7 erprobt (0.15 über 0.15, 64 s).
+- **Fix: Symcon-Mindestversion** in `library.json` wieder 9.0; 0.70.2 trug dort versehentlich die Modulversion. Prüfstand prüft sie jetzt.
 
 ## 0.70.2 (23.12.2026)
 
