@@ -7,7 +7,7 @@
 - **OpenNeato: Firmware prüfen und aufspielen** (Dietmars Wunsch): Das Konto fragt einmal täglich GitHub (`releases/latest`,
   abschaltbar), Variable `FirmwareUpdate`, Hinweis in der Kachel. `ROBO_FirmwareAktualisieren` bzw. Knopf im Formular lädt die
   Datei der Bauart, prüft SHA-256 aus `checksums.txt` und die Chip-Nummer, lädt per `/api/firmware/update` hoch und bestätigt erst,
-  wenn die neue Version läuft. Nur untätig in der Station. Prüfstand + Gegenproben.
+  wenn die neue Version läuft. Nur untätig in der Station. Prüfstand + Gegenproben; am 23.12.2026 an einem D7 erprobt (0.15 über 0.15, 64 s).
 
 ## 0.70.2 (23.12.2026)
 

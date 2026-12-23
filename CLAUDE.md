@@ -113,7 +113,8 @@
   `IntenseClean` heißt in der OpenNeato-Oberfläche „Double-pass“, in der API-Beschreibung „Maximum power“.
 - Firmware (0.71.0): `RoboHubFirmwarePruefung`, Stand im Konto-Attribut `FirmwareStand` (24 h, nach Fehlschlag 6 h). Aufspielen nie
   automatisch. Zwei Speicherplätze: Die Platine schaltet erst nach geprüfter MD5 um. Seeed XIAO meldet auch „ESP32-C3“, erkannt an
-  den Anschlüssen 21/20. **Am echten Gerät noch nicht aufgespielt.**
+  den Anschlüssen 21/20. **Live 23.12.2026 am D7 (per CLI, 0.15 über 0.15):**
+  1,4 MB in 56 s bei −90 dBm, neu gestartet, Einstellungen und Fahrten erhalten. Offen: Knopf im Symcon-Formular, echter Versionswechsel.
 - Karte = überfahrene Fläche aus `/api/history/<Datei>` (JSON-Zeilen, x/y m, t °). Ohne Station: Startpunkt ist nicht sicher
   die Station. `Flaeche`/`Dauer` = letzte abgeschlossene Reinigung (house/spot), Handfahrten zählen nicht.
 - **Live 23.12.2026 (nur lesend, per CLI):** alle neun Abfragen in 0,7 s bei −84 dBm, Karte der Handfahrt richtig gezeichnet.
