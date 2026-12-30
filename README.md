@@ -38,7 +38,11 @@ Skripten oder Visualisierung etwas ändert.
 ## Einrichtung
 
 1. Modul über die Modulverwaltung hinzufügen: `https://github.com/DG65/RoboHub`
-2. Instanz **RoboHub Konto** anlegen, Hersteller und Region wählen (Deutschland/Österreich/
+2. Instanz **RoboHub Konto** anlegen. **Ab Symcon 9.1** öffnet sich der Anmelde-Assistent von selbst: Hersteller
+   wählen, Zugangsdaten eingeben, „Weiter"; je nach Hersteller folgt ein Code per E-Mail, ein QR-Code oder eine Taste
+   am Roboter. Im Formular ist danach nichts zu übernehmen. Später geht es mit „🔑 Anmelde-Assistent öffnen" wieder
+   hinein (neu anmelden, weiterer Roboter im Heimnetz).
+   **Unter Symcon 9.0** (gilt auch für die Hinweise je Hersteller unten) Hersteller und Region wählen (Deutschland/Österreich/
    Schweiz: „Europa"), E-Mail und Passwort des App-Kontos eintragen, „Übernehmen", dann
    „🔑 Jetzt anmelden".
 3. Für jedes weitere Hersteller-Konto (z. B. MOVAhome für den Mäher) eine weitere

@@ -33,6 +33,12 @@ if (!defined('ROBOHUB_LADER')) {
 
 final class RoboHubModell
 {
+    /** Anmelde-Assistent (mehrseitiges Popup) statt Formularfelder: ab Symcon 9.1. */
+    public static function mitAssistent(): bool
+    {
+        return version_compare(IPS_GetKernelVersion(), '9.1', '>=');
+    }
+
     // Geräteklassen. Der Treiber meldet sie je Gerät; die Roboter-Instanz
     // legt nur die Variablen an, die zur Klasse passen.
     public const KLASSE_SAUGER = 'sauger';   // Saug-/Wischroboter

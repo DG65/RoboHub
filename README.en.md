@@ -41,7 +41,11 @@ scripts or visualization.
 ## Setup
 
 1. Add the module via the module control: `https://github.com/DG65/RoboHub`
-2. Create a **RoboHub Konto** instance (the instance names in "Add instance" are German), choose vendor and region (Germany/Austria/
+2. Create a **RoboHub Konto** instance (the instance names in "Add instance" are German). **From Symcon 9.1** the sign-in assistant
+   opens by itself: choose the vendor, enter the access data, "Next"; depending on the vendor a code by e-mail, a QR code or a
+   button on the robot follows. Nothing has to be applied in the form afterwards. Later you get back in with
+   "🔑 Open sign-in assistant" (sign in again, another robot in the home network).
+   **With Symcon 9.0** (also applies to the vendor notes below) choose vendor and region (Germany/Austria/
    Switzerland: "Europe"), enter e-mail and password of the app account, "Apply", then
    "🔑 Sign in now".
 3. For every further vendor account (e.g. MOVAhome for the mower) create another

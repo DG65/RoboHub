@@ -68,6 +68,9 @@ class RoboHubKonfigurator extends IPSModule
             return RoboHubText::t('⛔ The account could not be created.');
         }
         IPS_SetName($id, 'RoboHub Konto');
+        if (RoboHubModell::mitAssistent()) {
+            return RoboHubText::t('✅ "RoboHub Konto" #%s created (at the top of the object tree). Open it there, the sign-in assistant starts by itself — afterwards the robots appear here with "🔎 Search again now".', $id);
+        }
         return RoboHubText::t('✅ "RoboHub Konto" #%s created (at the top of the object tree). Open it there, choose the vendor, enter the credentials, click "Apply", "🔑 Sign in now" — then the robots appear here with "🔎 Search again now".', $id);
     }
 

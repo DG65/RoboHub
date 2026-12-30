@@ -121,6 +121,20 @@
   Fahrt am 23.12.2026: Zustände „Reinigt“/„Pausiert“, Pause und Fortsetzen über die Kachel bestätigt; in der Pause meldet er
   `ST_F5_PickedUp`, ohne angehoben zu sein. **Offen:** Start aus der Station, Stopp, Station, Orten, Einstellungen schreiben, Kartenrichtung gegen die echte Wohnung, Dateigröße bei langer Fahrt.
 
+## Anmelde-Assistent (0.72.0, ab Symcon 9.1)
+
+- `libs/RoboHubAssistent.php` (Trait des Kontos), Test `.tools/test-assistent.inc.php` klickt die Seiten wie die Konsole durch.
+  Regeln: SUITE.md „Einrichtungsassistent“ und 9l. Weiche: `RoboHubModell::mitAssistent()`.
+- **Hersteller/Region/Konto immer über `angabe()` lesen, nie direkt aus der Eigenschaft.** Der Assistent schreibt sie ins Attribut
+  `Anmeldeangaben` (mit dem Stand der drei Eigenschaften); ändert danach jemand eine der Eigenschaften, gelten wieder diese.
+- Zwischenstand im Puffer `Assistent` (Hersteller, Region, Konto, Art der Bestätigung), nie Passwort/Code/Secret. Valetudos
+  gespeichertes Passwort hat eigene Feldnamen, damit keines aus einem anderen Feld hineinrutscht.
+- `assistentFertig()` ersetzt das frühere `ApplyChanges` (Status, Takte, Verbindungsinstanz).
+- Alter Weg `ROBOHUB_Anmelden` bleibt für 9.0 und Skripte und leert dort weiter die Passwort-Eigenschaft per
+  `IPS_SetProperty`/`IPS_ApplyChanges` (Abweichung von 9l, endet mit Mindestversion 9.1).
+- `RoboHubXiaomi` erbt `codeAnfordern()` von Roborock: `method_exists` taugt dort nicht zur Unterscheidung.
+- **Offen: Klicktest an einer echten Konsole** (Passwortfeld auf Skriptseiten, Bild und Statuszeile der QR-Seite, `nextPage`).
+
 ## Umfrage zur Kachel (0.59.3)
 
 - `$ROBOHUB_UMFRAGE` im Formular-Trait (url, bis, id). `robohubUmfrage()` → Kachel (`umfrage`), Formular (`formUmfrageHinweis`,

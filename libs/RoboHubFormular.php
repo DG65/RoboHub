@@ -26,6 +26,9 @@ trait RoboHubFormular
     // „Was ist neu": Schlüssel = Version ohne Beta-/Build-Suffix.
     private static $ROBOHUB_NEWS_VERSIONS = [
         // Ältere Versionen: CHANGELOG.md / CHANGELOG-Archiv.md (gekürzt für die englische Fassung, 0.35.0).
+        '0.72.0' => [
+            '• New: sign-in assistant in the RoboHub account (from Symcon 9.1) – guides you step by step to the sign-in: choose the vendor, enter only what this vendor needs, confirm a code, QR code or button on the robot if required. Password and codes are no longer saved in the configuration. Existing sign-ins stay as they are.',
+        ],
         '0.71.0' => [
             '• New: Neato with OpenNeato – RoboHub checks once a day on GitHub whether there is a newer OpenNeato version, shows it in the variable "Firmware update" and on the tile, and installs it on request with one click in the robot form (checked against the published checksum, only in the dock).',
         ],

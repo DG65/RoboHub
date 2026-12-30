@@ -152,6 +152,8 @@ check('gespeicherte Werte auf Deutsch (auch neue englische)', $enAnzeigeDe === '
 // Store-Punkt 25 (Symcon-Review 06.11.2026): Die Konsole übersetzt caption/label/confirm selbst. Feste Formulartexte stehen deshalb
 // englisch im Code (kein RoboHubText::t() ohne Werte) und brauchen einen locale.json-Eintrag, sonst bleiben sie auf Deutsch englisch.
 $fkFest = [];
+$fkQuelle = (string)file_get_contents(__DIR__ . '/../libs/RoboHubAssistent.php');
+$fkAbSeite = substr_count(substr($fkQuelle, 0, (int)strpos($fkQuelle, 'function UIAssistentSeite(')), "\n") + 1;
 $fkOhne = [];
 foreach (array_merge(glob(__DIR__ . '/../libs/*.php'), glob(__DIR__ . '/../RoboHub*/module.php')) as $fkDatei) {
     $fkT = token_get_all((string)file_get_contents($fkDatei));
@@ -183,7 +185,9 @@ foreach (array_merge(glob(__DIR__ . '/../libs/*.php'), glob(__DIR__ . '/../RoboH
             if ($x === 'RoboHubText' && ($fkT[$k + 2][1] ?? '') === 't') {
                 $a = $k + 4; while (!$fkSig($a)) $a++;
                 $b = $a + 1; while (!$fkSig($b)) $b++;
-                if (is_array($fkT[$a]) && $fkT[$a][0] === T_CONSTANT_ENCAPSED_STRING && $fkT[$b] === ')') {
+                // Ausnahme: Seiten des Anmelde-Assistenten, die ein Seitenskript liefert (ab UIAssistentSeite), kommen fertig übersetzt.
+                if (is_array($fkT[$a]) && $fkT[$a][0] === T_CONSTANT_ENCAPSED_STRING && $fkT[$b] === ')'
+                    && !(basename($fkDatei) === 'RoboHubAssistent.php' && $fkT[$a][2] > $fkAbSeite)) {
                     $fkFest[] = basename($fkDatei) . ':' . $fkT[$a][2] . ' ' . mb_substr($fkLit($fkT[$a]), 0, 50);
                 }
                 // Literale innerhalb von t(…, Werte) übersetzt RoboHub selbst — nicht als Formular-Literal prüfen

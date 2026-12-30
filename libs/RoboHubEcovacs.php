@@ -246,7 +246,8 @@ class RoboHubEcovacs extends RoboHubTreiberBasis
             throw new RoboHubFehler(RoboHubText::t('The confirmation code is wrong or expired — request a new code.'));
         }
         if ($code === '1013') {
-            $e = new RoboHubFehler(RoboHubText::t('Ecovacs asks to confirm this access by e-mail: "📧 Request code", enter the code into the password field, click "Apply", "🔑 Sign in now".'));
+            $e = new RoboHubFehler(RoboHubModell::mitAssistent() ? RoboHubText::t('Ecovacs asks to confirm this access by e-mail — please sign in again with the sign-in assistant.')
+                : RoboHubText::t('Ecovacs asks to confirm this access by e-mail: "📧 Request code", enter the code into the password field, click "Apply", "🔑 Sign in now".'));
             $e->vorstufe = $vorstufe;
             throw $e;
         }

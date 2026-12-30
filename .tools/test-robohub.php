@@ -2707,7 +2707,7 @@ $ladeCode = 'class IPSModule {} require ' . var_export(dirname(__DIR__) . '/Robo
     . ' echo json_encode([$a, array_values(array_diff($b, $a))]);';
 $geladen = json_decode((string)shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($ladeCode) . ' 2>&1'), true);
 check('Konto lädt beim Einbinden keinen Treiber, ein Dreame-Konto nur seine eigenen Dateien (Kern, Teile, Kartenbild, Grundklasse)', is_array($geladen)
-    && array_values(array_filter($geladen[0], function ($f) { return strpos($f, 'RoboHub') === 0; })) === ['RoboHubModell.php', 'RoboHubText.php', 'RoboHubFormular.php']
+    && array_values(array_filter($geladen[0], function ($f) { return strpos($f, 'RoboHub') === 0; })) === ['RoboHubModell.php', 'RoboHubText.php', 'RoboHubFormular.php', 'RoboHubAssistent.php']
     && $geladen[1] === ['RoboHubDreame.php', 'RoboHubKartenbild.php', 'RoboHubTreiberBasis.php', 'RoboHubDreameEinstellungen.php', 'RoboHubDreameKarte.php', 'RoboHubDreameKamera.php'], json_encode($geladen));
 
 // ===========================================================================
@@ -2773,6 +2773,7 @@ require __DIR__ . '/test-miele.inc.php';
 require __DIR__ . '/test-kaercher.inc.php';
 require __DIR__ . '/test-eufy.inc.php';
 require __DIR__ . '/test-eufymaeher.inc.php';
+require __DIR__ . '/test-assistent.inc.php';
 require __DIR__ . '/test-formlayout.inc.php';
 require __DIR__ . '/test-englisch.inc.php';
 

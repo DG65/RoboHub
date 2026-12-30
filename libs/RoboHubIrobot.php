@@ -105,15 +105,7 @@ class RoboHubIrobot extends RoboHubTreiberBasis
     public function koppeln(string $ip, array $buendel): array
     {
         $ip = trim($ip);
-        if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
-            throw new RoboHubFehler(RoboHubText::t('Please enter the robot\'s IP address (e.g. 192.168.1.50).'));
-        }
-        $info = $this->suchen($ip);
-        $hostname = (string)($info['hostname'] ?? '');
-        if (!preg_match('/^(roomba|irobot)-(.+)$/i', $hostname, $m)) {
-            throw new RoboHubFehler(RoboHubText::t('No iRobot robot responds at %s.', $ip));
-        }
-        $blid = $m[2];
+        [$blid, $info] = $this->erkennen($ip);
         [$passwort, $fingerabdruck] = $this->passwortHolen($ip);
         $buendel['marke'] = 'irobot';
         $buendel['roboter'][$blid] = [
@@ -122,6 +114,34 @@ class RoboHubIrobot extends RoboHubTreiberBasis
             'firmware' => (string)($info['sw'] ?? ''), 'mac' => (string)($info['mac'] ?? ''),
         ];
         return $buendel;
+    }
+
+    /** Assistent, erster Schritt ohne HOME-Taste: Roboter suchen (koppeln() nutzt die Antwort eine Stunde). Rückgabe: Name. */
+    public function vorKoppeln(string $ip): string
+    {
+        try {
+            [, $info] = $this->erkennen(trim($ip));
+        } catch (RoboHubFehler $e) {
+            if (filter_var(trim($ip), FILTER_VALIDATE_IP) === false) {
+                throw $e;
+            }
+            $this->dbg('Koppeln', $e->getMessage());
+            throw new RoboHubFehler(RoboHubText::t('No iRobot robot reports at %s. Is it on its base and switched on, and is the IP address correct?', trim($ip)));
+        }
+        return (string)($info['robotname'] ?? 'Roomba');
+    }
+
+    /** @return array [BLID, Antwort des Roboters] */
+    private function erkennen(string $ip): array
+    {
+        if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            throw new RoboHubFehler(RoboHubText::t('Please enter the robot\'s IP address (e.g. 192.168.1.50).'));
+        }
+        $info = $this->suchen($ip);
+        if (!preg_match('/^(roomba|irobot)-(.+)$/i', (string)($info['hostname'] ?? ''), $m)) {
+            throw new RoboHubFehler(RoboHubText::t('No iRobot robot responds at %s.', $ip));
+        }
+        return [$m[2], $info];
     }
 
     public function anmelden(string $konto, string $passwort, string $region): array

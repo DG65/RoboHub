@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
+## 0.72.0 (unveröffentlicht, 30.12.2026)
+
+- **Anmelde-Assistent im Konto** (ab Symcon 9.1, Dietmars „Ja“ vom 30.12.2026): mehrseitiges Popup Hersteller → Zugangsdaten →
+  Bestätigung (E-Mail-Code, QR-Code, HOME-Taste) → Ergebnis, öffnet sich bei einem nicht angemeldeten Konto von selbst. Passwörter
+  und Codes gehen nur als Parameter an die Anmeldefunktion (SUITE.md 9l). Hersteller, Region und Konto stehen danach im Attribut
+  `Anmeldeangaben`, nicht in den Eigenschaften; im Formular ist nichts zu übernehmen. Ein gescheiterter Versuch lässt den bisherigen
+  Zugang unangetastet. Unter Symcon 9.0 bleibt das bisherige Formular. Prüfstand + Gegenproben; **an einer echten Konsole noch ungeprüft**.
+
 ## 0.71.0 (23.12.2026)
 
 - **OpenNeato: Firmware prüfen und aufspielen** (Dietmars Wunsch): Das Konto fragt einmal täglich GitHub (`releases/latest`,

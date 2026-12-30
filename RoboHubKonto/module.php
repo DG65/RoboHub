@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../libs/RoboHubModell.php';
 require_once __DIR__ . '/../libs/RoboHubFormular.php';
+require_once __DIR__ . '/../libs/RoboHubAssistent.php';
 
 // ===========================================================================
 // RoboHub Konto — eine Instanz je Hersteller-Konto (z. B. Dreamehome- oder
@@ -25,6 +26,7 @@ require_once __DIR__ . '/../libs/RoboHubFormular.php';
 class RoboHubKonto extends IPSModule
 {
     use RoboHubFormular;
+    use RoboHubAssistent;
 
     public function __construct($InstanceID)
     {
@@ -140,6 +142,8 @@ class RoboHubKonto extends IPSModule
         $this->RegisterAttributeString('FirmwareStand', '{}');      // ['hersteller', 'version', 'naechste' => Zeit]
         $this->RegisterTimer('MqttPing', 0, 'ROBOHUB_MqttPing($_IPS[\'TARGET\']);');
         $this->RequireParent(self::CLIENT_SOCKET);
+        // Hersteller/Region/Konto aus dem Anmelde-Assistenten (ab Symcon 9.1), siehe angabe().
+        $this->RegisterAttributeString('Anmeldeangaben', '');
         $this->registerFormAttributes();
 
         $this->RegisterTimer('Erneuern', 0, 'ROBOHUB_Erneuern($_IPS[\'TARGET\']);');
@@ -174,6 +178,19 @@ class RoboHubKonto extends IPSModule
         if ((json_decode((string)$this->ReadAttributeString('Mqtt'), true)['zustand'] ?? '') === 'verbunden') {
             $this->WriteAttributeBoolean('EchtzeitJeVerbunden', true);
         }
+        $this->verbindungAnpassen();
+        $this->echtzeitKonfigurieren(false);
+        // Steht die Verbindung schon beim Start im Fehlerstatus, kommt kein Statuswechsel mehr (Nr. 27).
+        if ($this->zertifikatSperreFaellig() && $this->echtzeitArt() === 'mqtt' && $this->elternImFehler()) {
+            $this->echtzeitSperren();   // schon beim Start gescheitert (z. B. nach dem Update auf eine Rust-Version)
+        } elseif (!$this->zertifikatSperreFaellig() && $this->elternImFehler() && $this->ReadAttributeInteger('WsFehler') === 0) {
+            $this->neuVerbindenPlanen();
+        }
+    }
+
+    /** Verbindungsinstanz zum (evtl. neuen) Hersteller: fehlende oder unpassende nach 15 s nachholen, beobachten, benennen. */
+    private function verbindungAnpassen(): void
+    {
         $eltern = (int)(IPS_GetInstance($this->InstanceID)['ConnectionID'] ?? 0);
         if ($eltern === 0 || IPS_GetInstance($eltern)['ModuleInfo']['ModuleID'] !== $this->elternModul()
             || ($this->echtzeitArt() === 'websocket' && $this->GetBuffer('WsZiel') === '' && $this->ReadAttributeString('Buendel') !== '')) {
@@ -185,13 +202,6 @@ class RoboHubKonto extends IPSModule
         // bei anderen Herstellern (Forum alsk1 144636/248, Roborock „Schnittstelle ist geschlossen“) sofort aufheben.
         if ($this->ReadAttributeInteger('EchtzeitGesperrtBis') > time() && !$this->zertifikatSperreMoeglich()) {
             $this->WriteAttributeInteger('EchtzeitGesperrtBis', 0);
-        }
-        $this->echtzeitKonfigurieren(false);
-        // Steht die Verbindung schon beim Start im Fehlerstatus, kommt kein Statuswechsel mehr (Nr. 27).
-        if ($this->zertifikatSperreFaellig() && $this->echtzeitArt() === 'mqtt' && $this->elternImFehler()) {
-            $this->echtzeitSperren();   // schon beim Start gescheitert (z. B. nach dem Update auf eine Rust-Version)
-        } elseif (!$this->zertifikatSperreFaellig() && $this->elternImFehler() && $this->ReadAttributeInteger('WsFehler') === 0) {
-            $this->neuVerbindenPlanen();
         }
     }
 
@@ -251,7 +261,7 @@ class RoboHubKonto extends IPSModule
      */
     public function Anmelden(): string
     {
-        $konto = trim((string)$this->ReadPropertyString('Konto'));
+        $konto = trim((string)$this->angabe('Konto'));
         $pass  = (string)$this->ReadPropertyString('Passwort');
         $treiber = $this->treiber();
         if (method_exists($treiber, 'koppeln')) {
@@ -271,7 +281,7 @@ class RoboHubKonto extends IPSModule
             if ($vorstufe !== [] && method_exists($treiber, 'anmeldenMitCode')) {
                 $buendel = $treiber->anmeldenMitCode($konto, $pass, $vorstufe);
             } else {
-                $buendel = $treiber->anmelden($konto, $pass, (string)$this->ReadPropertyString('Region'));
+                $buendel = $treiber->anmelden($konto, $pass, (string)$this->angabe('Region'));
             }
         } catch (Throwable $e) {
             $this->WriteAttributeString('LetzterFehler', $e->getMessage());
@@ -294,6 +304,7 @@ class RoboHubKonto extends IPSModule
     private function anmeldungAbschliessen(array $buendel, RoboHubTreiber $treiber): string
     {
         $this->WriteAttributeString('AnmeldeVorstufe', '');
+        $this->angabenMerken();
         $this->WriteAttributeString('Buendel', (string)json_encode($buendel));
         $this->WriteAttributeString('LetzterFehler', '');
         $this->WriteAttributeInteger('WarteBis', 0);
@@ -307,7 +318,7 @@ class RoboHubKonto extends IPSModule
         // 0.51.1 blieb die Echtzeit inaktiv). Liegt es wirklich am Zertifikat, sperrt der nächste Fehlversuch wieder 24 h.
         $this->WriteAttributeInteger('EchtzeitGesperrtBis', 0);
 
-        $hersteller = $this->ReadPropertyString('Hersteller');
+        $hersteller = $this->angabe('Hersteller');
         if ($hersteller === 'ecovacs') {
             $text = RoboHubText::t('✅ Signed in. Ecovacs has no refresh token: RoboHub keeps a hash of the password (not the password itself) to sign in again by itself every 7 days. Signing out deletes it.');
         } elseif (method_exists($treiber, 'anmeldeText')) {
@@ -331,7 +342,8 @@ class RoboHubKonto extends IPSModule
         // nach allen UpdateFormField-Aufrufen).
         $this->UpdateFormField('Ergebnis', 'caption', $text);
         $this->echtzeitKonfigurieren(true);
-        if ($this->ReadPropertyString('Passwort') !== '' || $this->ReadPropertyString('ClientSecret') !== '') {
+        // Der Assistent bekommt das Passwort als Parameter und fasst keine Eigenschaft an (SUITE.md 9l, ab 9.1).
+        if ($this->anmeldeEntwurf === null && ($this->ReadPropertyString('Passwort') !== '' || $this->ReadPropertyString('ClientSecret') !== '')) {
             IPS_SetProperty($this->InstanceID, 'Passwort', '');
             if ($this->ReadPropertyString('ClientSecret') !== '') {
                 IPS_SetProperty($this->InstanceID, 'ClientSecret', '');   // steht jetzt im Bündel (Attribut)
@@ -367,11 +379,27 @@ class RoboHubKonto extends IPSModule
     public function QrWarten(): void
     {
         $qr = json_decode((string)$this->GetBuffer('Qr'), true);
+        $angaben = is_array($qr) && is_array($qr['angaben'] ?? null) ? $qr['angaben'] : null;   // aus dem Assistenten
+        $this->anmeldeWechsel = $angaben !== null && $this->angabe('Hersteller') !== $angaben['Hersteller'];
+        $this->anmeldeEntwurf = $angaben;
+        try {
+            $this->qrNachfragen($qr, $angaben !== null);
+        } finally {
+            $this->anmeldeEntwurf = null;
+        }
+    }
+
+    private function qrNachfragen(?array $qr, bool $assistent): void
+    {
         if (!is_array($qr) || time() > (int)($qr['ende'] ?? 0)) {
             $this->SetTimerInterval('QrWarten', 0);
             $this->SetBuffer('Qr', '');
             if (is_array($qr)) {
                 $this->UpdateFormField('QrBild', 'visible', false);
+                if ($assistent) {
+                    $this->UpdateFormField('WizQrStatus', 'caption', RoboHubText::t('⌛ The QR code has expired. Go back and click "Next" again for a new one.'));
+                    return;
+                }
                 $this->melde(RoboHubText::t('⌛ The QR code has expired — click "📱 Show QR code" again.'));
             }
             return;
@@ -382,6 +410,12 @@ class RoboHubKonto extends IPSModule
         } catch (Throwable $e) {
             $this->SetTimerInterval('QrWarten', 0);
             $this->SetBuffer('Qr', '');
+            if ($assistent) {
+                $this->assistentMerken(['fehler' => $e->getMessage()]);
+                $this->UpdateFormField('WizQrStatus', 'caption', '⛔ ' . $e->getMessage());
+                $this->protokolliere(RoboHubText::t('Sign-in failed: %s', $e->getMessage()), KL_WARNING);
+                return;
+            }
             $this->WriteAttributeString('LetzterFehler', $e->getMessage());
             $this->protokolliere(RoboHubText::t('Sign-in failed: %s', $e->getMessage()), KL_WARNING);
             $this->melde(RoboHubText::t('⛔ Sign-in failed: %s', $e->getMessage()));
@@ -392,34 +426,27 @@ class RoboHubKonto extends IPSModule
         }
         $this->SetTimerInterval('QrWarten', 0);
         $this->SetBuffer('Qr', '');
-        $buendel['server'] = (string)$this->ReadPropertyString('Region');
+        $buendel['server'] = (string)$this->angabe('Region');
         $this->UpdateFormField('QrBild', 'visible', false);
         $this->protokolliere(RoboHubText::t('Signed in with the QR code.'));
-        $this->anmeldungAbschliessen($buendel, $treiber);
+        $text = $this->anmeldungAbschliessen($buendel, $treiber);
+        if ($assistent) {
+            $this->assistentFertig($text);
+            $this->SetBuffer('QrBild', '');
+            $this->UpdateFormField('WizQrStatus', 'caption', RoboHubText::t('✅ Confirmed. Click "Next".'));
+        }
     }
 
     /** Lokale Roboter (iRobot): unter der IP koppeln, vorhandene Roboter bleiben im Bündel. */
     private function koppeln($treiber, string $ip): string
     {
-        if (property_exists($treiber, 'zugang')) {
-            // Valetudo mit Zugangsschutz: Benutzer + Passwort gehen ins Bündel (Dietmars Ausnahme 19.11.2026).
-            $treiber->zugang = ['benutzer' => trim((string)$this->ReadPropertyString('ClientId')), 'passwort' => (string)$this->ReadPropertyString('Passwort')];
-        }
         try {
-            $buendel = $treiber->koppeln($ip, json_decode((string)$this->ReadAttributeString('Buendel'), true) ?: []);
+            $text = $this->koppelnAusfuehren($treiber, $ip, json_decode((string)$this->ReadAttributeString('Buendel'), true) ?: [],
+                ['benutzer' => trim((string)$this->ReadPropertyString('ClientId')), 'passwort' => (string)$this->ReadPropertyString('Passwort')]);
         } catch (Throwable $e) {
             $this->WriteAttributeString('LetzterFehler', $e->getMessage());
             $this->protokolliere(RoboHubText::t('Pairing failed: %s', $e->getMessage()), KL_WARNING);
             return $this->melde(RoboHubText::t('⛔ Pairing failed: %s', $e->getMessage()));
-        }
-        $this->WriteAttributeString('Buendel', (string)json_encode($buendel));
-        $this->WriteAttributeString('LetzterFehler', '');
-        $text = method_exists($treiber, 'koppelText') ? $treiber->koppelText()
-            : RoboHubText::t('✅ Paired. The device password and the fingerprint of the robot\'s certificate are stored; a device with a different certificate will be rejected from now on.');
-        try {
-            $text .= "\n" . $this->geraeteZusammenfassung($this->ladeGeraete($buendel));
-        } catch (Throwable $e) {
-            $text .= "\n⚠️ " . $e->getMessage();
         }
         $this->aktualisiereStatus();
         $this->melde($text);
@@ -431,6 +458,27 @@ class RoboHubKonto extends IPSModule
         return $text;
     }
 
+    /** Koppeln und Bündel speichern (Formular und Assistent); wirft, wenn der Roboter nicht gekoppelt werden konnte. */
+    private function koppelnAusfuehren($treiber, string $ip, array $bestand, array $zugang): string
+    {
+        if (property_exists($treiber, 'zugang')) {
+            // Valetudo mit Zugangsschutz: Benutzer + Passwort gehen ins Bündel (Dietmars Ausnahme 19.11.2026).
+            $treiber->zugang = $zugang;
+        }
+        $buendel = $treiber->koppeln($ip, $bestand);
+        $this->angabenMerken();
+        $this->WriteAttributeString('Buendel', (string)json_encode($buendel));
+        $this->WriteAttributeString('LetzterFehler', '');
+        $text = method_exists($treiber, 'koppelText') ? $treiber->koppelText()
+            : RoboHubText::t('✅ Paired. The device password and the fingerprint of the robot\'s certificate are stored; a device with a different certificate will be rejected from now on.');
+        try {
+            $text .= "\n" . $this->geraeteZusammenfassung($this->ladeGeraete($buendel));
+        } catch (Throwable $e) {
+            $text .= "\n⚠️ " . $e->getMessage();
+        }
+        return $text;
+    }
+
     /**
      * ROBOHUB_CodeAnfordern($id): string — nur Roborock: Anmeldecode per
      * E-Mail anfordern. Danach den Code ins Feld „Passwort bzw. Code"
@@ -438,7 +486,7 @@ class RoboHubKonto extends IPSModule
      */
     public function CodeAnfordern(): string
     {
-        $konto = trim((string)$this->ReadPropertyString('Konto'));
+        $konto = trim((string)$this->angabe('Konto'));
         if ($konto === '') {
             return $this->melde(RoboHubText::t('⛔ First enter the account\'s e-mail and click "Apply".'));
         }
@@ -495,7 +543,7 @@ class RoboHubKonto extends IPSModule
      */
     public function GeraeteListe(): string
     {
-        $hersteller = $this->ReadPropertyString('Hersteller');
+        $hersteller = $this->angabe('Hersteller');
         // Gerätschlüssel (Roborock) bleiben im Konto — Konfigurator und Roboter brauchen sie nicht.
         $geraete = array_map(function (array $g): array {
             unset($g['schluessel']);
@@ -503,7 +551,7 @@ class RoboHubKonto extends IPSModule
         }, json_decode((string)$this->ReadAttributeString('Geraete'), true) ?: []);
         return (string)json_encode([
             'hersteller' => $hersteller,
-            'anzeige'    => RoboHubText::wert(self::HERSTELLER[$hersteller][1] ?? $hersteller) . ($this->ReadPropertyString('Konto') !== '' ? ' (' . $this->ReadPropertyString('Konto') . ')' : ''),
+            'anzeige'    => RoboHubText::wert(self::HERSTELLER[$hersteller][1] ?? $hersteller) . ($this->angabe('Konto') !== '' ? ' (' . $this->angabe('Konto') . ')' : ''),
             'angemeldet' => $this->ReadAttributeString('Buendel') !== '',
             'stand'      => $this->ReadAttributeInteger('GeraeteStand'),
             'geraete'    => $geraete,
@@ -635,7 +683,7 @@ class RoboHubKonto extends IPSModule
         }
         if ($aktion === 'info') {
             return [
-                'hersteller' => $this->ReadPropertyString('Hersteller'),
+                'hersteller' => $this->angabe('Hersteller'),
                 'angemeldet' => $this->ReadAttributeString('Buendel') !== '',
                 // Echtzeit-Verbindung steht (robot_activity-Vertrag: validUntil); rein lokal, keine Cloud-Anfrage.
                 'echtzeit'   => (json_decode((string)$this->ReadAttributeString('Mqtt'), true)['zustand'] ?? '') === 'verbunden',
@@ -1433,7 +1481,7 @@ class RoboHubKonto extends IPSModule
         }
         $treiber = $this->treiber();
         if (method_exists($treiber, 'echtzeitMoeglich') && !$treiber->echtzeitMoeglich()) {
-            return RoboHubText::t('ℹ️ There are no real-time messages for %s yet — the robots are updated by polling. That\'s why only a "Virtual IO" hangs below the account as the link Symcon requires.', (RoboHubText::wert(self::HERSTELLER[$this->ReadPropertyString('Hersteller')][1] ?? null) ?? RoboHubText::t('this vendor')));
+            return RoboHubText::t('ℹ️ There are no real-time messages for %s yet — the robots are updated by polling. That\'s why only a "Virtual IO" hangs below the account as the link Symcon requires.', (RoboHubText::wert(self::HERSTELLER[$this->angabe('Hersteller')][1] ?? null) ?? RoboHubText::t('this vendor')));
         }
         switch ($s['zustand'] ?? '') {
             case 'verbunden':
@@ -1460,7 +1508,7 @@ class RoboHubKonto extends IPSModule
     /** Meldet sich dieser Hersteller per E-Mail-Code statt Passwort an? */
     private function perCode(): bool
     {
-        return (bool)(self::HERSTELLER[$this->ReadPropertyString('Hersteller')][2] ?? false);
+        return (bool)(self::HERSTELLER[$this->angabe('Hersteller')][2] ?? false);
     }
 
     /** Hersteller-Treiber; im Prüfstand über $GLOBALS austauschbar. */
@@ -1484,9 +1532,9 @@ class RoboHubKonto extends IPSModule
     private function treiberNeu(): RoboHubTreiber
     {
         if (isset($GLOBALS['robohubTreiberFabrik']) && is_callable($GLOBALS['robohubTreiberFabrik'])) {
-            return ($GLOBALS['robohubTreiberFabrik'])($this->ReadPropertyString('Hersteller'));
+            return ($GLOBALS['robohubTreiberFabrik'])($this->angabe('Hersteller'));
         }
-        $hersteller = (string)$this->ReadPropertyString('Hersteller');
+        $hersteller = (string)$this->angabe('Hersteller');
         // Nur die Klasse des eigenen Herstellers wird geladen (Autoloader in RoboHubModell.php). Dreame/MOVA und die
         // Worx-Marken bekommen den Hersteller mit, weil ein Treiber mehrere Marken bedient.
         $klasse = self::TREIBER[$hersteller] ?? 'RoboHubDreame';
@@ -1593,7 +1641,7 @@ class RoboHubKonto extends IPSModule
     /** Neueste Firmware: höchstens einmal am Tag nachsehen, nach einem Fehlschlag in 6 h wieder. '' = noch unbekannt. */
     private function neuesteFirmware(RoboHubFirmwarePruefung $treiber): string
     {
-        $hersteller = $this->ReadPropertyString('Hersteller');
+        $hersteller = $this->angabe('Hersteller');
         $stand = json_decode((string)$this->ReadAttributeString('FirmwareStand'), true) ?: [];
         if (($stand['hersteller'] ?? '') !== $hersteller) {
             $stand = ['hersteller' => $hersteller, 'version' => '', 'naechste' => 0];
@@ -1739,6 +1787,16 @@ class RoboHubKonto extends IPSModule
 
     protected function robohubDocLines(): array
     {
+        if ($this->mitAssistent()) {
+            return [
+                'Sign in: click "🔑 Open sign-in assistant", choose the vendor, enter the access data and click "Next". Depending on the vendor a code by e-mail, a QR code or a button on the robot follows. Nothing has to be applied in the form afterwards.',
+                'Then create the robots with the "RoboHub configurator".',
+                'Security: password and codes are only passed on for the sign-in. The access token (for a few vendors also a password hash or access data they require permanently, the assistant says so) is not shown in the form or the log, but it is stored in plain text in the Symcon database — as with any cloud module.',
+                'Several accounts (e.g. a Dreamehome account for the robot vacuum and a MOVAhome account for the mower): create one account instance per account. The configurator still shows all robots in one list, and every robot connects itself to the account it belongs to.',
+                'If the vendor cloud throttles (too many requests), RoboHub automatically waits the given time (status "Cloud throttling") and then continues by itself.',
+                'If the access token finally expires, the instance shows "Sign-in required" — then simply go through the sign-in assistant again.',
+            ];
+        }
         return [
             'Sign in: choose vendor and region, enter e-mail and password of your vendor account, click "Apply", then "🔑 Sign in now". The password is discarded right after a successful sign-in; only the access token is kept.',
             'Ecovacs: choose the country, enter e-mail and password, sign in. If Ecovacs asks for a confirmation, click "📧 Request code", enter the code into the password field, click "Apply", sign in again. Because Ecovacs has no refresh token, RoboHub keeps a hash of the password for the automatic re-sign-in every 7 days.',
@@ -1753,21 +1811,21 @@ class RoboHubKonto extends IPSModule
     private function kontoPanel(): array
     {
         $roborock = $this->perCode() || $this->ReadAttributeString('AnmeldeVorstufe') !== '';
-        $xiaomi = $this->ReadPropertyString('Hersteller') === 'xiaomi';
-        $ecovacs = $this->ReadPropertyString('Hersteller') === 'ecovacs';
-        $lokal = in_array($this->ReadPropertyString('Hersteller'), ['irobot', 'narwal', 'valetudo', 'openneato'], true);
-        $narwal = $this->ReadPropertyString('Hersteller') === 'narwal';
-        $valetudo = $this->ReadPropertyString('Hersteller') === 'valetudo';
-        $openneato = $this->ReadPropertyString('Hersteller') === 'openneato';
-        $husqvarna = in_array($this->ReadPropertyString('Hersteller'), ['husqvarna', 'gardena'], true);
-        $navimow = $this->ReadPropertyString('Hersteller') === 'navimow';
-        $alko = $this->ReadPropertyString('Hersteller') === 'alko';
-        $miele = $this->ReadPropertyString('Hersteller') === 'miele';
+        $xiaomi = $this->angabe('Hersteller') === 'xiaomi';
+        $ecovacs = $this->angabe('Hersteller') === 'ecovacs';
+        $lokal = in_array($this->angabe('Hersteller'), ['irobot', 'narwal', 'valetudo', 'openneato'], true);
+        $narwal = $this->angabe('Hersteller') === 'narwal';
+        $valetudo = $this->angabe('Hersteller') === 'valetudo';
+        $openneato = $this->angabe('Hersteller') === 'openneato';
+        $husqvarna = in_array($this->angabe('Hersteller'), ['husqvarna', 'gardena'], true);
+        $navimow = $this->angabe('Hersteller') === 'navimow';
+        $alko = $this->angabe('Hersteller') === 'alko';
+        $miele = $this->angabe('Hersteller') === 'miele';
         $mitClient = $alko || $miele;
-        $indego = $this->ReadPropertyString('Hersteller') === 'indego';
+        $indego = $this->angabe('Hersteller') === 'indego';
         $perLink = $navimow || $indego;
-        $api = $this->ReadPropertyString('Hersteller') === 'gardena' ? 'GARDENA smart system API' : 'Automower Connect API';
-        $mitRegion = (bool)(self::HERSTELLER[$this->ReadPropertyString('Hersteller')][3] ?? true);
+        $api = $this->angabe('Hersteller') === 'gardena' ? 'GARDENA smart system API' : 'Automower Connect API';
+        $mitRegion = (bool)(self::HERSTELLER[$this->angabe('Hersteller')][3] ?? true);
         $auswahl = [];
         foreach (self::HERSTELLER as $wert => [$text]) {
             $auswahl[] = ['caption' => $text, 'value' => $wert];
@@ -1775,7 +1833,7 @@ class RoboHubKonto extends IPSModule
         $angemeldet = $this->ReadAttributeString('Buendel') !== '';
         $fehler = $this->ReadAttributeString('LetzterFehler');
         if ($angemeldet) {
-            $zeile = $this->ReadPropertyString('Konto') !== '' ? RoboHubText::t('✅ Signed in as %s.', $this->ReadPropertyString('Konto')) : RoboHubText::t('✅ Signed in.');
+            $zeile = $this->angabe('Konto') !== '' ? RoboHubText::t('✅ Signed in as %s.', $this->angabe('Konto')) : RoboHubText::t('✅ Signed in.');
         } elseif ($fehler !== '') {
             $zeile = RoboHubText::t('⛔ Not signed in — last error: %s', $fehler);
         } else {
@@ -1786,6 +1844,10 @@ class RoboHubKonto extends IPSModule
             $zeile .= RoboHubText::t("\n⏳ The cloud is throttling — next attempt from %s.", date('d.m.Y H:i', $warte));
         }
 
+        if ($this->mitAssistent()) {
+            return ['type' => 'ExpansionPanel', 'expanded' => true, 'caption' => '🔑  Account', 'items' => $this->assistentKontoItems($zeile)];
+        }
+
         return [
             'type' => 'ExpansionPanel', 'expanded' => true,
             'caption' => '🔑  Account',
@@ -1793,7 +1855,7 @@ class RoboHubKonto extends IPSModule
                 ['type' => 'Select', 'name' => 'Hersteller', 'caption' => 'Vendor / app', 'options' => $auswahl],
                 ['type' => 'Select', 'name' => 'Region', 'caption' => $ecovacs || $miele ? 'Country of the account (as in the app)' : 'Region of the account',
                     'options' => $miele ? array_map(function ($wert, $text) { return ['caption' => $text, 'value' => $wert]; }, array_keys(RoboHubMiele::LAENDER), RoboHubMiele::LAENDER)
-                        : ($ecovacs ? RoboHubEcovacs::regionen() : ($this->ReadPropertyString('Hersteller') === 'kaercher' ? RoboHubKaercher::regionen() : ($xiaomi ? RoboHubXiaomi::regionen() : RoboHubDreame::regionen()))), 'visible' => $mitRegion],
+                        : ($ecovacs ? RoboHubEcovacs::regionen() : ($this->angabe('Hersteller') === 'kaercher' ? RoboHubKaercher::regionen() : ($xiaomi ? RoboHubXiaomi::regionen() : RoboHubDreame::regionen()))), 'visible' => $mitRegion],
                 ['type' => 'ValidationTextBox', 'name' => 'Konto', 'visible' => !$perLink, 'caption' => $lokal ? 'IP address of the robot' : ($husqvarna ? 'Application key' : 'E-mail of the account')],
                 ['type' => 'Label', 'visible' => $husqvarna, 'caption' => RoboHubText::t('Husqvarna uses the official API: sign in on developer.husqvarnagroup.cloud with your Husqvarna account, "Create application" (any redirect URL, e.g. http://localhost), connect the APIs "Authentication API" and "%s", then enter application key and application secret here. Because of the request limit RoboHub polls %s.', $api, ($api === 'GARDENA smart system API' ? RoboHubText::t('at most every 15 minutes') : RoboHubText::t('at most every 5 minutes')))],
                 ['type' => 'Label', 'visible' => $narwal, 'caption' => 'Narwal runs locally, without cloud and without password: enter the robot\'s IP address (ideally fixed in your router), click "Apply", "🔑 Sign in now". The robot must be switched on. Works with Flow, Flow 2, Freo Z10 Ultra/Pro, Freo X10 Pro, Freo 20/20 Edge and JX; Freo X Ultra, X Plus, J1/J4 and T10 have no local interface. For another Narwal do the same with its IP.'],
@@ -1803,18 +1865,18 @@ class RoboHubKonto extends IPSModule
                 ['type' => 'Label', 'visible' => $openneato, 'caption' => 'Please note: OpenNeato has no access protection — anyone in your home network can control the robot. Do not make the board reachable from the internet.'],
                 ['type' => 'CheckBox', 'name' => 'FirmwarePruefen', 'visible' => $openneato, 'caption' => 'Check once a day on GitHub whether a newer OpenNeato version is available (installed only by a click in the robot form)'],
                 ['type' => 'Label', 'visible' => $lokal && !$narwal && !$valetudo && !$openneato, 'caption' => 'iRobot runs locally, without cloud: put the robot on its base, enter the IP address, click "Apply". Press "🔑 Sign in now" once (RoboHub searches for the robot). Then hold the HOME button on the robot for about 2 seconds until it plays tones, and immediately press "🔑 Sign in now" again. For another robot do the same with its IP.'],
-                ['type' => 'Label', 'visible' => $roborock && $this->ReadPropertyString('Hersteller') === 'vorwerk', 'caption' => 'Vorwerk signs in without a password: enter the e-mail of the MyKobold account, click "Apply", "📧 Request code", enter the code from the e-mail below, click "Apply", "🔑 Sign in now". Supported are Kobold VR200 and VR300; the VR7 uses a different cloud and does not work (yet). If a robot is added later, simply sign in again.'],
+                ['type' => 'Label', 'visible' => $roborock && $this->angabe('Hersteller') === 'vorwerk', 'caption' => 'Vorwerk signs in without a password: enter the e-mail of the MyKobold account, click "Apply", "📧 Request code", enter the code from the e-mail below, click "Apply", "🔑 Sign in now". Supported are Kobold VR200 and VR300; the VR7 uses a different cloud and does not work (yet). If a robot is added later, simply sign in again.'],
                 ['type' => 'Label', 'visible' => $xiaomi, 'caption' => 'Mi Home: preferably sign in without a password — "📱 Show QR code", scan it with the Mi Home app (profile → scan icon) and confirm there. Alternatively enter e-mail and password below and click "🔑 Sign in now"; if Xiaomi then sends a code by e-mail, enter it into the password field and sign in again. Afterwards only the access keys are stored, never the password.'],
                 ['type' => 'Label', 'visible' => $xiaomi, 'caption' => 'The Xiaomi cloud only provides the device list with each robot\'s key and local IP address. Commands go directly to the robot in your home network (UDP port 54321), so Symcon and robot must be in the same network — best give the robot a fixed IP in the router. Supported are the Roborock models in Mi Home (e.g. S5, S6, S50, Mi Robot Vacuum); Xiaomi\'s own vacuums with the MIoT protocol not yet.'],
                 ['type' => 'Image', 'name' => 'QrBild', 'visible' => false, 'image' => '', 'center' => true],
-                ['type' => 'Label', 'visible' => $roborock && !in_array($this->ReadPropertyString('Hersteller'), ['vorwerk', 'xiaomi'], true), 'caption' => 'Roborock signs in without a password: enter the e-mail, click "Apply", "📧 Request code", enter the code from the e-mail below, click "Apply", "🔑 Sign in now". Roborock finds the region itself.'],
+                ['type' => 'Label', 'visible' => $roborock && !in_array($this->angabe('Hersteller'), ['vorwerk', 'xiaomi'], true), 'caption' => 'Roborock signs in without a password: enter the e-mail, click "Apply", "📧 Request code", enter the code from the e-mail below, click "Apply", "🔑 Sign in now". Roborock finds the region itself.'],
                 ['type' => 'Label', 'visible' => $navimow, 'caption' => 'Navimow signs in to RoboHub without a password: "🔗 Open sign-in page", sign in there with your Navimow account. The browser then lands on a page that does not load (http://localhost:1/callback?code=…) — that is intended. Copy this address from the address bar, enter it below, click "Apply", "🔑 Sign in now". The code is only valid for a few minutes.'],
                 ['type' => 'Label', 'visible' => $navimow, 'caption' => 'To be clear: Segway does not issue separate access for smart home systems. Like ioBroker, RoboHub therefore uses the smart home ID "homeassistant" published by Segway. That\'s why the sign-in page says "Home Assistant" — it means this interface, not your Home Assistant.'],
                 ['type' => 'Label', 'visible' => $alko, 'caption' => 'AL-KO uses the official API: apply once for access (client ID and client secret) at AL-KO under alko-garden.de/iot-api-zugang-anfordern. Then enter client ID and secret as well as e-mail and password of the inTOUCH app, click "Apply", "🔑 Sign in now". The password is discarded afterwards; client ID and secret stay stored in the account because AL-KO only renews access with them.'],
                 ['type' => 'Label', 'visible' => $miele, 'caption' => 'Miele uses the official API: create access once on developer.miele.com (client ID and client secret). Then enter client ID and secret, e-mail and password of the Miele app and the country of the account, click "Apply", "🔑 Sign in now". The password is discarded afterwards; client ID and secret stay stored in the account because Miele only renews access with them. Remote control must be allowed on the robot.'],
-                ['type' => 'ValidationTextBox', 'name' => 'MaeherIP', 'visible' => $this->ReadPropertyString('Hersteller') === 'eufymaeher', 'caption' => 'IP address of the mower'],
-                ['type' => 'Label', 'visible' => $this->ReadPropertyString('Hersteller') === 'eufymaeher', 'caption' => 'Eufy mower E15: runs locally in your home network. Enter the mower\'s IP address (fixed in your router), plus e-mail and password of the Eufy account, click "Apply", "🔑 Sign in now". The account is only needed this one time to fetch the device key; the password is discarded afterwards. The mower allows only one local connection, so do not run a second integration in parallel. If it is paired again, the key changes: then sign in again. Map, zones and stopping in place are not available locally. E18 and C15 are not tested.'],
-                ['type' => 'Label', 'visible' => $this->ReadPropertyString('Hersteller') === 'eufy', 'caption' => 'Eufy: enter e-mail and password of the app "Eufy Clean" or "Eufy", click "Apply", "🔑 Sign in now". The password is discarded afterwards. Supported are robots with Eufy\'s new cloud connection (including X8/X9/X10, L60, C10/C20, G50, Omni S1 Pro); older models with the pure Tuya protocol (e.g. RoboVac 11S, 30C, G30) not yet.'],
+                ['type' => 'ValidationTextBox', 'name' => 'MaeherIP', 'visible' => $this->angabe('Hersteller') === 'eufymaeher', 'caption' => 'IP address of the mower'],
+                ['type' => 'Label', 'visible' => $this->angabe('Hersteller') === 'eufymaeher', 'caption' => 'Eufy mower E15: runs locally in your home network. Enter the mower\'s IP address (fixed in your router), plus e-mail and password of the Eufy account, click "Apply", "🔑 Sign in now". The account is only needed this one time to fetch the device key; the password is discarded afterwards. The mower allows only one local connection, so do not run a second integration in parallel. If it is paired again, the key changes: then sign in again. Map, zones and stopping in place are not available locally. E18 and C15 are not tested.'],
+                ['type' => 'Label', 'visible' => $this->angabe('Hersteller') === 'eufy', 'caption' => 'Eufy: enter e-mail and password of the app "Eufy Clean" or "Eufy", click "Apply", "🔑 Sign in now". The password is discarded afterwards. Supported are robots with Eufy\'s new cloud connection (including X8/X9/X10, L60, C10/C20, G50, Omni S1 Pro); older models with the pure Tuya protocol (e.g. RoboVac 11S, 30C, G30) not yet.'],
                 ['type' => 'ValidationTextBox', 'name' => 'ClientId', 'visible' => $mitClient || $valetudo, 'caption' => $valetudo ? 'User name (only with access protection)' : RoboHubText::t('Client ID (from %s)', ($miele ? 'Miele' : 'AL-KO'))],
                 ['type' => 'PasswordTextBox', 'name' => 'ClientSecret', 'visible' => $mitClient, 'caption' => RoboHubText::t('Client secret (from %s, moved into the account after sign-in)', ($miele ? 'Miele' : 'AL-KO'))],
                 ['type' => 'Label', 'visible' => $indego, 'caption' => 'Indego signs in to RoboHub without a password. Best in Chrome, Edge or Firefox: first open the developer console (F12, on a Mac Option + Command + I), then "🔗 Open sign-in page" and sign in with the Bosch SingleKey ID. Afterwards nothing seems to happen — but the console shows a failed redirect to "com.bosch.indegoconnect://login?…code=…". Enter this address (or the whole console line) below, click "Apply", "🔑 Sign in now". The code is only valid for a few minutes. ioBroker does it the same way.'],
@@ -1879,6 +1941,6 @@ class RoboHubKonto extends IPSModule
             ['code' => 201, 'icon' => 'error', 'caption' => 'Sign-in required (access token expired or rejected)'],
             ['code' => 202, 'icon' => 'inactive', 'caption' => 'Cloud throttling — RoboHub waits for the lockout period'],
         ];
-        return $this->robohubBuildForm($this->robohubFachpanels(), [], $status);
+        return $this->robohubBuildForm($this->robohubFachpanels(), $this->mitAssistent() ? [$this->assistentFormular()] : [], $status);
     }
 }
