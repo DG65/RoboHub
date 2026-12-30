@@ -2,7 +2,7 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/RoboHub/blob/main/CHANGELOG-Archiv.md)
 
-## 0.72.0 (unveröffentlicht, 30.12.2026)
+## 0.72.0 (31.12.2026)
 
 - **Anmelde-Assistent im Konto** (ab Symcon 9.1, Dietmars „Ja“ vom 30.12.2026): mehrseitiges Popup Hersteller → Zugangsdaten →
   Bestätigung (E-Mail-Code, QR-Code, HOME-Taste) → Ergebnis, öffnet sich bei einem nicht angemeldeten Konto von selbst. Passwörter
